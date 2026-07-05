@@ -1,0 +1,10 @@
+[package]
+name = "pdf2html-css"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pdf2html-core = { path = "../core" }
+pdf2html-parse-html = { path = "../parse-html" }
+lightningcss = "1.0.0-alpha.71"
+thiserror = "2"

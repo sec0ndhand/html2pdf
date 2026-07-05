@@ -1,0 +1,9 @@
+[package]
+name = "pdf2html-layout"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pdf2html-core = { path = "../core" }
+pdf2html-text = { path = "../text" }
+thiserror = "2"

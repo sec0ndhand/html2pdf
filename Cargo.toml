@@ -1,0 +1,20 @@
+[workspace]
+members = ["crates/*", "cli"]
+resolver = "2"
+
+[package]
+name = "pdf2html"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Native HTML/CSS to PDF converter with modern CSS layout support"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+pdf2html-core = { path = "crates/core" }
+pdf2html-css = { path = "crates/css" }
+pdf2html-layout = { path = "crates/layout" }
+pdf2html-parse-html = { path = "crates/parse-html" }
+pdf2html-render-pdf = { path = "crates/render-pdf" }
+pdf2html-text = { path = "crates/text" }
+thiserror = "2"

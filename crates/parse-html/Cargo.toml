@@ -1,0 +1,10 @@
+[package]
+name = "pdf2html-parse-html"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pdf2html-core = { path = "../core" }
+html5ever = "0.39"
+markup5ever_rcdom = "0.39"
+thiserror = "2"

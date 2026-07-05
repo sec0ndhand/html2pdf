@@ -1,0 +1,9 @@
+[package]
+name = "pdf2html-text"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pdf2html-core = { path = "../core" }
+ttf-parser = "0.25"
+thiserror = "2"
