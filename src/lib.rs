@@ -4,3 +4,89 @@ pub use pdf2html_layout as layout;
 pub use pdf2html_parse_html as parse_html;
 pub use pdf2html_render_pdf as render_pdf;
 pub use pdf2html_text as text;
+
+use std::path::Path;
+
+/// Options controlling an HTML→PDF conversion.
+#[derive(Debug, Clone)]
+pub struct ConvertOptions {
+    /// Additional directories to search for `.ttf`/`.otf` font files, in
+    /// addition to the platform's standard system font directories.
+    pub font_dirs: Vec<std::path::PathBuf>,
+}
+
+impl Default for ConvertOptions {
+    fn default() -> Self {
+        Self {
+            font_dirs: Vec::new(),
+        }
+    }
+}
+
+/// Errors that can occur while converting HTML to PDF.
+#[derive(Debug, thiserror::Error)]
+pub enum ConvertError {
+    #[error("HTML parse error: {0}")]
+    HtmlParse(#[from] parse_html::HtmlParseError),
+    #[error("CSS error: {0}")]
+    Css(#[from] css::CssError),
+    #[error("Text error: {0}")]
+    Text(#[from] text::TextError),
+    #[error("Render error: {0}")]
+    Render(#[from] render_pdf::RenderError),
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Convert an HTML document (with any embedded `<style>` stylesheets) into a
+/// rendered PDF document, returning the raw PDF bytes.
+pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8>, ConvertError> {
+    // 1. Parse HTML.
+    let parsed = parse_html::parse_html(html)?;
+
+    // 2. CSS cascade → IR Document. `resolve` already folds in the author
+    // stylesheets found on `parsed` (from <style> blocks), so no additional
+    // stylesheets need to be registered here.
+    let resolver = css::StyleResolver::new();
+    let doc = resolver.resolve(&parsed)?;
+
+    // 3. Load fonts from specified directories, plus platform system font
+    // directories.
+    let mut fonts = text::FontContext::new();
+    for dir in &options.font_dirs {
+        load_fonts_from_dir(&mut fonts, dir);
+    }
+    for dir in system_font_dirs() {
+        load_fonts_from_dir(&mut fonts, Path::new(dir));
+    }
+
+    // 4. Render to PDF.
+    let pdf_bytes = render_pdf::render_to_pdf(&doc, &fonts)?;
+    Ok(pdf_bytes)
+}
+
+fn load_fonts_from_dir(fonts: &mut text::FontContext, dir: &Path) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(ext) = path.extension() {
+                let ext_lower = ext.to_string_lossy().to_lowercase();
+                if ext_lower == "ttf" || ext_lower == "otf" {
+                    let _ = fonts.load_font_file(&path);
+                }
+            }
+        }
+    }
+}
+
+fn system_font_dirs() -> &'static [&'static str] {
+    if cfg!(target_os = "macos") {
+        &["/System/Library/Fonts", "/Library/Fonts"]
+    } else if cfg!(target_os = "linux") {
+        &["/usr/share/fonts", "/usr/local/share/fonts"]
+    } else if cfg!(target_os = "windows") {
+        &["C:\\Windows\\Fonts"]
+    } else {
+        &[]
+    }
+}
