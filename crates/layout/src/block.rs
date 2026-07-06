@@ -1,17 +1,19 @@
 use pdf2html_core::geometry::Rect;
-use pdf2html_core::node::{Document, NodeId};
+use pdf2html_core::node::{Document, NodeId, NodeKind};
 use pdf2html_core::style::{ComputedStyles, Dimension, Display};
+use pdf2html_text::FontContext;
 
+use crate::inline::layout_inline_content;
 use crate::tree::{LayoutBox, LayoutBoxId, LayoutTree};
 
 /// Lay out an entire document as a block formatting context, starting from
 /// the document root, within `available_width` pixels.
-pub fn layout_document(doc: &Document, available_width: f32) -> LayoutTree {
+pub fn layout_document(doc: &Document, available_width: f32, fonts: &FontContext) -> LayoutTree {
     let mut tree = LayoutTree::new();
     let root_node = doc.root();
 
     let (child_ids, inner_height) =
-        layout_block_children(doc, root_node, 0.0, 0.0, available_width, &mut tree);
+        layout_block_children(doc, root_node, 0.0, 0.0, available_width, &mut tree, fonts);
 
     let root_box = LayoutBox {
         node_id: root_node,
@@ -38,6 +40,7 @@ fn layout_block_children(
     start_y: f32,
     available_width: f32,
     tree: &mut LayoutTree,
+    fonts: &FontContext,
 ) -> (Vec<LayoutBoxId>, f32) {
     let mut child_ids = Vec::new();
     let mut cursor_y = start_y;
@@ -45,6 +48,14 @@ fn layout_block_children(
 
     for &child_node_id in doc.children(parent_node) {
         let node = doc.node(child_node_id);
+
+        if matches!(node.kind, NodeKind::Text { .. }) {
+            // Text nodes are not laid out as independent block boxes; they
+            // contribute to their parent's inline content instead (handled
+            // below, once we know whether the parent had any block children).
+            continue;
+        }
+
         let styles = match node.kind.styles() {
             Some(styles) => styles,
             None => continue,
@@ -54,7 +65,8 @@ fn layout_block_children(
             continue;
         }
         if styles.display != Display::Block {
-            // Inline-level boxes are handled in a later task.
+            // Other inline-level boxes are handled via inline layout, not as
+            // independent block boxes.
             continue;
         }
 
@@ -85,6 +97,7 @@ fn layout_block_children(
             content_y,
             content_width,
             tree,
+            fonts,
         );
 
         let content_height = match styles.size.height {
@@ -126,7 +139,19 @@ fn layout_block_children(
         prev_margin_bottom = margin.bottom;
     }
 
-    let inner_total_height = cursor_y - start_y;
+    let has_text_children = doc
+        .children(parent_node)
+        .iter()
+        .any(|&id| matches!(doc.node(id).kind, NodeKind::Text { .. }));
+
+    let inner_total_height = if child_ids.is_empty() && has_text_children {
+        let inline_result =
+            layout_inline_content(doc, parent_node, available_width, start_y, fonts);
+        inline_result.total_height
+    } else {
+        cursor_y - start_y
+    };
+
     (child_ids, inner_total_height)
 }
 
@@ -217,7 +242,7 @@ mod tests {
     #[test]
     fn single_block_fills_available_width() {
         let doc = make_doc_with_block(Dimension::Auto, Sides::default(), Sides::default());
-        let tree = layout_document(&doc, 800.0);
+        let tree = layout_document(&doc, 800.0, &FontContext::new());
 
         let root = tree.get(tree.root);
         assert_eq!(root.children.len(), 1);
@@ -228,7 +253,7 @@ mod tests {
     #[test]
     fn block_with_fixed_width() {
         let doc = make_doc_with_block(Dimension::Px(400.0), Sides::default(), Sides::default());
-        let tree = layout_document(&doc, 800.0);
+        let tree = layout_document(&doc, 800.0, &FontContext::new());
 
         let root = tree.get(tree.root);
         let child = tree.get(root.children[0]);
@@ -238,7 +263,7 @@ mod tests {
     #[test]
     fn block_with_padding() {
         let doc = make_doc_with_block(Dimension::Auto, Sides::default(), Sides::all(20.0));
-        let tree = layout_document(&doc, 800.0);
+        let tree = layout_document(&doc, 800.0, &FontContext::new());
 
         let root = tree.get(tree.root);
         let child = tree.get(root.children[0]);
@@ -251,7 +276,7 @@ mod tests {
     fn two_blocks_stack_vertically() {
         let doc =
             make_doc_with_two_blocks(50.0, Sides::default(), 50.0, Sides::default());
-        let tree = layout_document(&doc, 800.0);
+        let tree = layout_document(&doc, 800.0, &FontContext::new());
 
         let root = tree.get(tree.root);
         assert_eq!(root.children.len(), 2);
@@ -276,7 +301,7 @@ mod tests {
             left: 0.0,
         };
         let doc = make_doc_with_two_blocks(50.0, first_margin, 50.0, second_margin);
-        let tree = layout_document(&doc, 800.0);
+        let tree = layout_document(&doc, 800.0, &FontContext::new());
 
         let root = tree.get(tree.root);
         let first = tree.get(root.children[0]);

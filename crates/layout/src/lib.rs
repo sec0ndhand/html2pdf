@@ -1,5 +1,6 @@
 pub mod block;
 pub mod error;
+pub mod inline;
 pub mod tree;
 
 pub use block::layout_document;

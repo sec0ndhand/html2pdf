@@ -44,6 +44,10 @@ impl FontContext {
         Self { fonts: Vec::new() }
     }
 
+    pub fn font_count(&self) -> usize {
+        self.fonts.len()
+    }
+
     pub fn load_font_file(&mut self, path: &Path) -> Result<FontId, TextError> {
         let data = std::fs::read(path).map_err(TextError::IoError)?;
         let face = ttf_parser::Face::parse(&data, 0).map_err(|_| TextError::FontParseError {
