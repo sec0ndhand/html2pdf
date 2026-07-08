@@ -1,16 +1,17 @@
 //! Mapping from LightningCSS's typed property representation to our own
 //! (lifetime-free) IR style types in `pdf2html_core::style`.
 
+use lightningcss::properties::border::{BorderSideWidth, LineStyle as CssLineStyle};
 use lightningcss::properties::display::{Display as CssDisplay, DisplayInside, DisplayKeyword, DisplayOutside};
 use lightningcss::properties::font::{
     AbsoluteFontSize, AbsoluteFontWeight, FontFamily as CssFontFamily, FontSize as CssFontSize,
-    FontWeight as CssFontWeight, RelativeFontSize,
+    FontWeight as CssFontWeight, LineHeight as CssLineHeight, RelativeFontSize,
 };
 use lightningcss::properties::Property;
 use lightningcss::printer::PrinterOptions;
 use lightningcss::traits::ToCss;
 use lightningcss::values::color::CssColor;
-use lightningcss::values::length::{LengthPercentage, LengthPercentageOrAuto, LengthValue};
+use lightningcss::values::length::{Length, LengthPercentage, LengthPercentageOrAuto, LengthValue};
 use lightningcss::values::percentage::DimensionPercentage;
 
 use pdf2html_core::style;
@@ -131,6 +132,42 @@ pub fn css_font_weight_to_u16(fw: &CssFontWeight) -> u16 {
 pub(crate) fn font_family_name(ff: &CssFontFamily) -> String {
     ff.to_css_string(PrinterOptions::default())
         .unwrap_or_default()
+}
+
+/// Resolve a `BorderSideWidth` to absolute pixels.
+pub fn border_side_width_to_px(w: &BorderSideWidth, parent_font_size: f32) -> f32 {
+    match w {
+        BorderSideWidth::Thin => 1.0,
+        BorderSideWidth::Medium => 3.0,
+        BorderSideWidth::Thick => 5.0,
+        BorderSideWidth::Length(len) => length_to_px(len, parent_font_size),
+    }
+}
+
+fn length_to_px(len: &Length, parent_font_size: f32) -> f32 {
+    match len {
+        Length::Value(v) => length_value_to_px(v, parent_font_size),
+        Length::Calc(_) => 0.0,
+    }
+}
+
+/// Convert a LightningCSS `LineStyle` to our IR `BorderStyle`.
+pub fn line_style_to_border_style(s: &CssLineStyle) -> style::BorderStyle {
+    match s {
+        CssLineStyle::None | CssLineStyle::Hidden => style::BorderStyle::None,
+        CssLineStyle::Dotted => style::BorderStyle::Dotted,
+        CssLineStyle::Dashed => style::BorderStyle::Dashed,
+        _ => style::BorderStyle::Solid,
+    }
+}
+
+/// Resolve a `LineHeight` to absolute pixels given the element's font size.
+pub fn line_height_to_px(lh: &CssLineHeight, font_size: f32) -> f32 {
+    match lh {
+        CssLineHeight::Normal => font_size * 1.2,
+        CssLineHeight::Number(n) => font_size * n,
+        CssLineHeight::Length(lp) => length_percentage_to_px(lp, font_size, font_size),
+    }
 }
 
 /// Apply a single typed CSS property to a `ComputedStyles`, mutating it in

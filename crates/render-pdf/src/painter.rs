@@ -12,7 +12,7 @@ use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use krilla::Document as KrillaDocument;
 
-use pdf2html_core::node::{Document, NodeKind};
+use pdf2html_core::node::{Document, NodeId, NodeKind};
 use pdf2html_core::style::{BorderStyle, Color, ComputedStyles};
 use pdf2html_layout::block::layout_document;
 use pdf2html_layout::inline::layout_inline_content;
@@ -28,43 +28,183 @@ const A4_WIDTH_PT: f32 = 595.28;
 /// A4 page height in PDF points.
 const A4_HEIGHT_PT: f32 = 841.89;
 
-/// Lay out `doc` on a single A4 page and paint the resulting layout tree to
-/// PDF bytes using krilla.
+/// Lay out `doc` and paint the resulting layout tree across as many A4 pages
+/// as needed, returning PDF bytes.
 pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, RenderError> {
-    // 1. Lay out the document in CSS px, constrained to the A4 page width.
-    let available_width_px = A4_WIDTH_PT / PX_TO_PT;
-    let layout = layout_document(doc, available_width_px, fonts);
+    let pm = doc.page_margins;
+    let full_width_px = A4_WIDTH_PT / PX_TO_PT;
+    let full_height_px = A4_HEIGHT_PT / PX_TO_PT;
+    let content_width_px = full_width_px - pm.left - pm.right;
+    let content_height_px = full_height_px - pm.top - pm.bottom;
 
-    // 2. Create the krilla document and a single A4 page.
+    let layout = layout_document(doc, content_width_px, fonts, Some(content_height_px));
+
+    let total_height_px = layout.get(layout.root).content_rect.height;
+    let num_pages = ((total_height_px / content_height_px).ceil() as usize).max(1);
+
+    let thead_boxes = find_thead_boxes(doc, &layout);
+
     let mut krilla_doc = KrillaDocument::new();
-    let page_settings = PageSettings::from_wh(A4_WIDTH_PT, A4_HEIGHT_PT)
-        .ok_or_else(|| RenderError::RenderFailed("invalid A4 page size".to_string()))?;
-    let mut page = krilla_doc.start_page_with(page_settings);
+    let mut font_cache: HashMap<FontId, Font> = HashMap::new();
 
-    // 3. Get the page's drawing surface and paint the layout tree onto it.
-    {
-        let mut surface = page.surface();
-        let mut font_cache: HashMap<FontId, Font> = HashMap::new();
-        paint_box(
-            &mut surface,
-            doc,
-            &layout,
-            layout.root,
-            fonts,
-            &mut font_cache,
-        )?;
-        surface.finish();
+    for page_idx in 0..num_pages {
+        let y_offset_px = page_idx as f32 * content_height_px - pm.top;
+        let page_settings = PageSettings::from_wh(A4_WIDTH_PT, A4_HEIGHT_PT)
+            .ok_or_else(|| RenderError::RenderFailed("invalid A4 page size".to_string()))?;
+        let mut page = krilla_doc.start_page_with(page_settings);
+        {
+            let mut surface = page.surface();
+            let clip_bottom = full_height_px - pm.bottom;
+            paint_box(
+                &mut surface,
+                doc,
+                &layout,
+                layout.root,
+                fonts,
+                &mut font_cache,
+                y_offset_px,
+                clip_bottom,
+                pm.left,
+            )?;
+
+            if page_idx > 0 {
+                for &thead_id in &thead_boxes {
+                    let thead = layout.get(thead_id);
+                    let thead_y = thead.border_rect.y;
+                    let thead_height = thead.border_rect.height;
+                    let table_top_page = ((thead_y + pm.top) / content_height_px) as usize;
+                    let table_bottom_y = find_table_bottom(doc, &layout, thead_id);
+                    let table_bottom_page = ((table_bottom_y + pm.top) / content_height_px) as usize;
+
+                    if page_idx > table_top_page && page_idx <= table_bottom_page {
+                        let thead_paint_offset = thead_y - pm.top;
+                        if let Some(rect) = px_rect_to_pt(0.0, 0.0, full_width_px, thead_height + pm.top) {
+                            fill_rect(&mut surface, rect, Color::WHITE);
+                        }
+                        paint_box(
+                            &mut surface,
+                            doc,
+                            &layout,
+                            thead_id,
+                            fonts,
+                            &mut font_cache,
+                            thead_paint_offset,
+                            full_height_px,
+                            pm.left,
+                        )?;
+                    }
+                }
+            }
+
+            paint_page_number(&mut surface, page_idx + 1, num_pages, full_width_px, full_height_px, fonts, &mut font_cache)?;
+
+            surface.finish();
+        }
+        page.finish();
     }
-    page.finish();
 
-    // 4. Finish the document and return the PDF bytes.
     krilla_doc
         .finish()
         .map_err(|e| RenderError::RenderFailed(format!("{e:?}")))
 }
 
+fn find_thead_boxes(doc: &Document, layout: &LayoutTree) -> Vec<LayoutBoxId> {
+    let mut result = Vec::new();
+    collect_thead_boxes(doc, layout, layout.root, &mut result);
+    result
+}
+
+fn collect_thead_boxes(
+    doc: &Document,
+    layout: &LayoutTree,
+    box_id: LayoutBoxId,
+    result: &mut Vec<LayoutBoxId>,
+) {
+    let lb = layout.get(box_id);
+    if matches!(&doc.node(lb.node_id).kind, NodeKind::Element { tag, .. } if tag == "thead") {
+        result.push(box_id);
+    }
+    for &child_id in &lb.children {
+        collect_thead_boxes(doc, layout, child_id, result);
+    }
+}
+
+fn find_table_bottom(doc: &Document, layout: &LayoutTree, thead_id: LayoutBoxId) -> f32 {
+    let thead = layout.get(thead_id);
+    let thead_node = thead.node_id;
+    let table_node = doc.parent(thead_node);
+    if let Some(table_node) = table_node {
+        let root = layout.root;
+        if let Some(bottom) = find_box_bottom_for_node(layout, root, table_node) {
+            return bottom;
+        }
+    }
+    thead.border_rect.y + thead.border_rect.height
+}
+
+fn find_box_bottom_for_node(layout: &LayoutTree, box_id: LayoutBoxId, node_id: NodeId) -> Option<f32> {
+    let lb = layout.get(box_id);
+    if lb.node_id == node_id {
+        return Some(lb.border_rect.y + lb.border_rect.height);
+    }
+    for &child_id in &lb.children {
+        if let Some(bottom) = find_box_bottom_for_node(layout, child_id, node_id) {
+            return Some(bottom);
+        }
+    }
+    None
+}
+
+fn paint_page_number(
+    surface: &mut Surface<'_>,
+    page_num: usize,
+    total_pages: usize,
+    page_width_px: f32,
+    page_height_px: f32,
+    fonts: &FontContext,
+    font_cache: &mut HashMap<FontId, Font>,
+) -> Result<(), RenderError> {
+    let text = format!("Page {} of {}", page_num, total_pages);
+    let font_size = 10.0_f32;
+    let font_id = fonts
+        .match_font("sans-serif", 400, pdf2html_core::style::FontStyle::Normal)
+        .or_else(|| {
+            if fonts.font_count() > 0 {
+                Some(FontId(0))
+            } else {
+                None
+            }
+        });
+    let font_id = match font_id {
+        Some(id) => id,
+        None => return Ok(()),
+    };
+    let font = get_or_load_font(fonts, font_id, font_cache)?;
+    let text_width = fonts.measure_text(font_id, &text, font_size).width;
+    let x_px = (page_width_px - text_width) / 2.0;
+    let y_px = page_height_px - 20.0;
+
+    surface.set_fill(Some(Fill {
+        paint: rgb::Color::new(128, 128, 128).into(),
+        opacity: NormalizedF32::new(1.0).unwrap_or(NormalizedF32::ONE),
+        rule: Default::default(),
+    }));
+    surface.draw_text(
+        Point::from_xy(x_px * PX_TO_PT, y_px * PX_TO_PT),
+        font,
+        font_size * PX_TO_PT,
+        &text,
+        false,
+        TextDirection::Auto,
+    );
+    Ok(())
+}
+
 /// Recursively paint a single layout box (background, border, and any inline
-/// text content), then recurse into its children.
+/// text content), then recurse into its children. `y_offset_px` shifts the
+/// document coordinate space so that only the current page's slice is visible.
+/// `clip_bottom_px` is the page-coordinate y below which content is not painted
+/// (typically `full_height - bottom_margin`).
 fn paint_box(
     surface: &mut Surface<'_>,
     doc: &Document,
@@ -72,25 +212,45 @@ fn paint_box(
     box_id: LayoutBoxId,
     fonts: &FontContext,
     font_cache: &mut HashMap<FontId, Font>,
+    y_offset_px: f32,
+    clip_bottom_px: f32,
+    x_offset_px: f32,
 ) -> Result<(), RenderError> {
     let lb = layout.get(box_id);
+
+    let box_top = lb.border_rect.y - y_offset_px;
+    let box_bottom = box_top + lb.border_rect.height;
+    if box_bottom < 0.0 || box_top > clip_bottom_px {
+        return Ok(());
+    }
+
     let node = doc.node(lb.node_id);
 
     if let Some(styles) = node.kind.styles() {
-        paint_background_and_border(surface, lb, styles);
+        paint_background_and_border(surface, lb, styles, y_offset_px, x_offset_px);
 
-        let has_text_children = doc
+        let has_inline_content = doc
             .children(lb.node_id)
             .iter()
-            .any(|&id| matches!(doc.node(id).kind, NodeKind::Text { .. }));
+            .any(|&id| {
+                let n = doc.node(id);
+                matches!(n.kind, NodeKind::Text { .. })
+                    || n.kind
+                        .styles()
+                        .map(|s| {
+                            s.display == pdf2html_core::style::Display::Inline
+                                || s.display == pdf2html_core::style::Display::InlineBlock
+                        })
+                        .unwrap_or(false)
+            });
 
-        if lb.children.is_empty() && has_text_children {
-            paint_text(surface, doc, lb, fonts, font_cache)?;
+        if lb.children.is_empty() && has_inline_content {
+            paint_text(surface, doc, lb, fonts, font_cache, y_offset_px, x_offset_px)?;
         }
     }
 
     for &child_id in &lb.children {
-        paint_box(surface, doc, layout, child_id, fonts, font_cache)?;
+        paint_box(surface, doc, layout, child_id, fonts, font_cache, y_offset_px, clip_bottom_px, x_offset_px)?;
     }
 
     Ok(())
@@ -98,12 +258,12 @@ fn paint_box(
 
 /// Paint the background color (over the border box) and any visible border
 /// edges for a layout box.
-fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles: &ComputedStyles) {
+fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles: &ComputedStyles, y_offset_px: f32, x_offset_px: f32) {
     let background = styles.color.background_color;
     if background.a > 0.0 {
         if let Some(rect) = px_rect_to_pt(
-            lb.border_rect.x,
-            lb.border_rect.y,
+            lb.border_rect.x + x_offset_px,
+            lb.border_rect.y - y_offset_px,
             lb.border_rect.width,
             lb.border_rect.height,
         ) {
@@ -120,8 +280,8 @@ fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles
         surface,
         border.top_style,
         border.top_color,
-        border_rect.x,
-        border_rect.y,
+        border_rect.x + x_offset_px,
+        border_rect.y - y_offset_px,
         border_rect.width,
         bw.top,
     );
@@ -129,8 +289,8 @@ fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles
         surface,
         border.bottom_style,
         border.bottom_color,
-        border_rect.x,
-        border_rect.y + border_rect.height - bw.bottom,
+        border_rect.x + x_offset_px,
+        border_rect.y + border_rect.height - bw.bottom - y_offset_px,
         border_rect.width,
         bw.bottom,
     );
@@ -138,8 +298,8 @@ fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles
         surface,
         border.left_style,
         border.left_color,
-        border_rect.x,
-        padding_rect.y,
+        border_rect.x + x_offset_px,
+        padding_rect.y - y_offset_px,
         bw.left,
         padding_rect.height,
     );
@@ -147,8 +307,8 @@ fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles
         surface,
         border.right_style,
         border.right_color,
-        padding_rect.x + padding_rect.width,
-        padding_rect.y,
+        padding_rect.x + padding_rect.width + x_offset_px,
+        padding_rect.y - y_offset_px,
         bw.right,
         padding_rect.height,
     );
@@ -182,6 +342,8 @@ fn paint_text(
     lb: &LayoutBox,
     fonts: &FontContext,
     font_cache: &mut HashMap<FontId, Font>,
+    y_offset_px: f32,
+    x_offset_px: f32,
 ) -> Result<(), RenderError> {
     let inline = layout_inline_content(doc, lb.node_id, lb.content_rect.width, 0.0, fonts);
 
@@ -196,10 +358,9 @@ fn paint_text(
                 .map(|s| s.typography.color)
                 .unwrap_or(Color::BLACK);
 
-            // Approximate baseline position using the font's ascent.
             let ascent = fonts.line_metrics(run.font_id, run.font_size).ascent;
-            let x_px = lb.content_rect.x + run.x;
-            let y_px = lb.content_rect.y + line.y + ascent;
+            let x_px = lb.content_rect.x + run.x + x_offset_px;
+            let y_px = lb.content_rect.y + line.y + ascent - y_offset_px;
 
             surface.set_fill(Some(Fill {
                 paint: rgb::Color::new(color.r, color.g, color.b).into(),

@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    @page {
+      size: A4;
+      margin: 60px 40px 80px 40px;
+      @bottom-center {
+        content: "Page " counter(page) " of " counter(pages);
+        font-size: 10px;
+        color: #999999;
+      }
+    }
+
+    body {
+      font-family: sans-serif;
+      margin: 40px;
+      color: #333333;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    h1 {
+      font-size: 24px;
+      color: #1a1a2e;
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      font-size: 18px;
+      color: #16213e;
+      margin-top: 24px;
+      margin-bottom: 12px;
+    }
+
+    .report-header {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid #e0e0e0;
+    }
+
+    .report-meta {
+      font-size: 11px;
+      color: #666666;
+      margin-bottom: 4px;
+    }
+
+    nav {
+      background-color: #f5f5f5;
+      padding: 12px 16px;
+      margin-bottom: 24px;
+      border: 1px solid #e0e0e0;
+    }
+
+    nav a {
+      color: #0066cc;
+      font-size: 12px;
+      margin-right: 16px;
+    }
+
+    .summary {
+      margin-bottom: 24px;
+    }
+
+    .summary p {
+      margin-bottom: 8px;
+    }
+
+    .kpi-row {
+      margin-bottom: 24px;
+    }
+
+    .kpi {
+      background-color: #f0f4ff;
+      border: 1px solid #c0d0f0;
+      padding: 12px 16px;
+      margin-bottom: 8px;
+    }
+
+    .kpi-label {
+      font-size: 10px;
+      color: #666666;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      color: #1a1a2e;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+    }
+
+    thead {
+      display: table-header-group;
+    }
+
+    thead tr {
+      background-color: #e8e8e8;
+    }
+
+    thead th {
+      color: #000000;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 8px 10px;
+      text-align: left;
+      border: 1px solid #cccccc;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    tbody tr:nth-child(even) {
+      background-color: #f9f9f9;
+    }
+
+    tbody td {
+      padding: 6px 10px;
+      font-size: 11px;
+      border: 1px solid #e0e0e0;
+    }
+
+    td.numeric {
+      text-align: right;
+      font-family: monospace;
+    }
+
+    td.status-active {
+      color: #1b8a1b;
+    }
+
+    td.status-inactive {
+      color: #cc3333;
+    }
+
+    td.status-pending {
+      color: #cc8800;
+    }
+
+    tfoot tr {
+      background-color: #f0f0f0;
+      font-weight: 700;
+    }
+
+    tfoot td {
+      padding: 8px 10px;
+      font-size: 11px;
+      border: 1px solid #e0e0e0;
+    }
+
+    .footer-note {
+      margin-top: 24px;
+      font-size: 10px;
+      color: #999999;
+      border-top: 1px solid #e0e0e0;
+      padding-top: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="report-header">
+    <h1>Q2 2026 Sales Performance Report</h1>
+    <p class="report-meta">Generated: July 8, 2026</p>
+    <p class="report-meta">Department: North America — Enterprise Sales</p>
+    <p class="report-meta">Confidential — Internal Use Only</p>
+  </div>
+
+  <nav>
+    <a href="#summary">Executive Summary</a>
+    <a href="#kpis">Key Metrics</a>
+    <a href="#detail">Transaction Detail</a>
+    <a href="#notes">Notes</a>
+  </nav>
+
+  <div class="summary" id="summary">
+    <h2>Executive Summary</h2>
+    <p>Q2 2026 showed strong growth across all enterprise segments. Total bookings increased 23% quarter-over-quarter, driven by expansion in the mid-market tier. Average deal size grew from $42,000 to $51,500, reflecting the success of the bundled platform offering launched in April.</p>
+    <p>Churn improved to 3.2% from 4.1% in Q1, with the customer success team's proactive outreach program contributing to 18 saved accounts worth $2.1M in ARR.</p>
+  </div>
+
+  <div class="kpi-row" id="kpis">
+    <h2>Key Metrics</h2>
+    <div class="kpi">
+      <div class="kpi-label">Total Revenue</div>
+      <div class="kpi-value">$12,847,500</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">New Bookings</div>
+      <div class="kpi-value">$4,230,000</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Net Retention Rate</div>
+      <div class="kpi-value">118%</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Active Accounts</div>
+      <div class="kpi-value">342</div>
+    </div>
+  </div>
+
+  <div id="detail">
+    <h2>Transaction Detail</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Account Name</th>
+          <th>Contact</th>
+          <th>Product</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Close Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>TXN-2601</td>
+          <td>Meridian Healthcare Systems</td>
+          <td>Sarah Chen</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$185,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-03</td>
+        </tr>
+        <tr>
+          <td>TXN-2602</td>
+          <td>Atlas Financial Group</td>
+          <td>James Morrison</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$72,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-05</td>
+        </tr>
+        <tr>
+          <td>TXN-2603</td>
+          <td>Northwind Logistics</td>
+          <td>Maria Rodriguez</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$45,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-08</td>
+        </tr>
+        <tr>
+          <td>TXN-2604</td>
+          <td>Pinnacle Manufacturing</td>
+          <td>David Kim</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$210,000</td>
+          <td class="status-pending">In Review</td>
+          <td>2026-04-12</td>
+        </tr>
+        <tr>
+          <td>TXN-2605</td>
+          <td>Cascadia Energy Corp</td>
+          <td>Lisa Park</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$68,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-15</td>
+        </tr>
+        <tr>
+          <td>TXN-2606</td>
+          <td>Summit Retail Partners</td>
+          <td>Robert Taylor</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$52,000</td>
+          <td class="status-inactive">Lost</td>
+          <td>2026-04-18</td>
+        </tr>
+        <tr>
+          <td>TXN-2607</td>
+          <td>Horizon Biotech</td>
+          <td>Amanda Foster</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$295,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-20</td>
+        </tr>
+        <tr>
+          <td>TXN-2608</td>
+          <td>Vanguard Consulting</td>
+          <td>Michael Zhang</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$58,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-22</td>
+        </tr>
+        <tr>
+          <td>TXN-2609</td>
+          <td>Keystone Education</td>
+          <td>Jennifer Adams</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$34,000</td>
+          <td class="status-pending">In Review</td>
+          <td>2026-04-25</td>
+        </tr>
+        <tr>
+          <td>TXN-2610</td>
+          <td>Redwood Insurance</td>
+          <td>Thomas Wright</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$162,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-04-28</td>
+        </tr>
+        <tr>
+          <td>TXN-2611</td>
+          <td>Pacific Telecom</td>
+          <td>Emily Nguyen</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$88,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-02</td>
+        </tr>
+        <tr>
+          <td>TXN-2612</td>
+          <td>Sterling Aerospace</td>
+          <td>Chris Johnson</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$340,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-05</td>
+        </tr>
+        <tr>
+          <td>TXN-2613</td>
+          <td>Cobalt Mining Solutions</td>
+          <td>Patricia Lee</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$41,000</td>
+          <td class="status-inactive">Lost</td>
+          <td>2026-05-08</td>
+        </tr>
+        <tr>
+          <td>TXN-2614</td>
+          <td>Apex Legal Services</td>
+          <td>Daniel Brown</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$64,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-10</td>
+        </tr>
+        <tr>
+          <td>TXN-2615</td>
+          <td>Ironclad Security</td>
+          <td>Rachel Green</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$178,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-12</td>
+        </tr>
+        <tr>
+          <td>TXN-2616</td>
+          <td>Blue River Analytics</td>
+          <td>Kevin Martinez</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$55,000</td>
+          <td class="status-pending">In Review</td>
+          <td>2026-05-15</td>
+        </tr>
+        <tr>
+          <td>TXN-2617</td>
+          <td>Titan Construction Group</td>
+          <td>Laura White</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$76,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-18</td>
+        </tr>
+        <tr>
+          <td>TXN-2618</td>
+          <td>Aurora Pharmaceuticals</td>
+          <td>Brian Clark</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$425,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-20</td>
+        </tr>
+        <tr>
+          <td>TXN-2619</td>
+          <td>Granite Media Holdings</td>
+          <td>Sophia Davis</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$38,000</td>
+          <td class="status-inactive">Lost</td>
+          <td>2026-05-22</td>
+        </tr>
+        <tr>
+          <td>TXN-2620</td>
+          <td>Nexus Data Systems</td>
+          <td>Andrew Wilson</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$82,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-25</td>
+        </tr>
+        <tr>
+          <td>TXN-2621</td>
+          <td>Crestview Hotels</td>
+          <td>Michelle Thompson</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$148,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-05-28</td>
+        </tr>
+        <tr>
+          <td>TXN-2622</td>
+          <td>Silverline Transport</td>
+          <td>Jason Lee</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$47,000</td>
+          <td class="status-pending">In Review</td>
+          <td>2026-05-30</td>
+        </tr>
+        <tr>
+          <td>TXN-2623</td>
+          <td>Ember Software</td>
+          <td>Nicole Harris</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$93,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-06-02</td>
+        </tr>
+        <tr>
+          <td>TXN-2624</td>
+          <td>Quantum Research Labs</td>
+          <td>Steven Moore</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$510,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-06-05</td>
+        </tr>
+        <tr>
+          <td>TXN-2625</td>
+          <td>Oakwood Properties</td>
+          <td>Angela Cooper</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$36,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-06-08</td>
+        </tr>
+        <tr>
+          <td>TXN-2626</td>
+          <td>Prism Digital Agency</td>
+          <td>Ryan Murphy</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$71,000</td>
+          <td class="status-inactive">Lost</td>
+          <td>2026-06-10</td>
+        </tr>
+        <tr>
+          <td>TXN-2627</td>
+          <td>Falcon Defense Systems</td>
+          <td>Katherine Brooks</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$380,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-06-12</td>
+        </tr>
+        <tr>
+          <td>TXN-2628</td>
+          <td>Verdant Agriculture</td>
+          <td>Mark Evans</td>
+          <td>Analytics Suite</td>
+          <td class="numeric">$43,000</td>
+          <td class="status-pending">In Review</td>
+          <td>2026-06-15</td>
+        </tr>
+        <tr>
+          <td>TXN-2629</td>
+          <td>Cirrus Cloud Services</td>
+          <td>Diana Ross</td>
+          <td>Platform Enterprise</td>
+          <td class="numeric">$265,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-06-18</td>
+        </tr>
+        <tr>
+          <td>TXN-2630</td>
+          <td>Legacy Financial Advisors</td>
+          <td>Paul Henderson</td>
+          <td>Platform Pro</td>
+          <td class="numeric">$59,000</td>
+          <td class="status-active">Closed Won</td>
+          <td>2026-06-20</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td>Total (30 transactions)</td>
+          <td class="numeric">$4,229,000</td>
+          <td></td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <div class="footer-note" id="notes">
+    <p>This report was generated automatically by the pdf2html reporting engine. All figures are preliminary and subject to reconciliation. Contact finance@example.com for discrepancies. Report ID: RPT-Q2-2026-0708-NA-ENT.</p>
+  </div>
+
+</body>
+</html>

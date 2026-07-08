@@ -83,6 +83,35 @@ impl FontContext {
     }
 
     pub fn match_font(&self, family: &str, weight: u16, style: FontStyle) -> Option<FontId> {
+        let generic_families: &[&str] = match family {
+            "sans-serif" | "-apple-system" | "system-ui" => &[
+                "Helvetica", "Helvetica Neue", "Arial", "Roboto", "SF Pro Text",
+            ],
+            "serif" => &["Times New Roman", "Times", "Georgia"],
+            "monospace" => &["Monaco", "Courier New", "Courier", "Menlo"],
+            _ => &[],
+        };
+
+        let families: Vec<&str> = if generic_families.is_empty() {
+            vec![family]
+        } else {
+            generic_families.to_vec()
+        };
+
+        for fam in &families {
+            if let Some(id) = self.match_font_exact(fam, weight, style) {
+                return Some(id);
+            }
+        }
+        for fam in &families {
+            if let Some(id) = self.match_font_closest(fam, style) {
+                return Some(id);
+            }
+        }
+        None
+    }
+
+    fn match_font_exact(&self, family: &str, weight: u16, style: FontStyle) -> Option<FontId> {
         self.fonts
             .iter()
             .enumerate()
@@ -91,6 +120,15 @@ impl FontContext {
                     && f.weight == weight
                     && f.style == style
             })
+            .map(|(i, _)| FontId(i))
+    }
+
+    fn match_font_closest(&self, family: &str, style: FontStyle) -> Option<FontId> {
+        self.fonts
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.family_name.eq_ignore_ascii_case(family) && f.style == style)
+            .min_by_key(|(_, f)| (f.weight as i32 - 400).unsigned_abs())
             .map(|(i, _)| FontId(i))
     }
 

@@ -1,4 +1,5 @@
 use pdf2html_core::node::{Document, NodeId, NodeKind};
+use pdf2html_core::style::Display;
 use pdf2html_text::{FontContext, FontId};
 
 /// A single line of laid-out inline text, positioned within its containing
@@ -79,13 +80,7 @@ pub fn layout_inline_content(
     };
 
     let mut words: Vec<(NodeId, &str)> = Vec::new();
-    for &child_id in doc.children(parent_id) {
-        if let NodeKind::Text { content, .. } = &doc.node(child_id).kind {
-            for word in content.split_whitespace() {
-                words.push((child_id, word));
-            }
-        }
-    }
+    collect_inline_words(doc, parent_id, &mut words);
 
     if words.is_empty() {
         return InlineResult::empty();
@@ -136,6 +131,27 @@ pub fn layout_inline_content(
     let total_height = lines.len() as f32 * line_height;
 
     InlineResult { lines, total_height }
+}
+
+fn collect_inline_words<'a>(doc: &'a Document, parent_id: NodeId, words: &mut Vec<(NodeId, &'a str)>) {
+    for &child_id in doc.children(parent_id) {
+        let node = doc.node(child_id);
+        match &node.kind {
+            NodeKind::Text { content, .. } => {
+                for word in content.split_whitespace() {
+                    words.push((child_id, word));
+                }
+            }
+            NodeKind::Element { .. } => {
+                if let Some(styles) = node.kind.styles() {
+                    if styles.display == Display::Inline || styles.display == Display::InlineBlock {
+                        collect_inline_words(doc, child_id, words);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]

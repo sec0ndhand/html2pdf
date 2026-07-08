@@ -1,4 +1,4 @@
-use crate::style::ComputedStyles;
+use crate::style::{ComputedStyles, PageMargins};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -47,6 +47,7 @@ impl NodeKind {
 pub struct Document {
     nodes: Vec<Node>,
     root: NodeId,
+    pub page_margins: PageMargins,
 }
 
 impl Document {
@@ -54,6 +55,7 @@ impl Document {
         let mut doc = Self {
             nodes: Vec::new(),
             root: NodeId(0),
+            page_margins: PageMargins::default(),
         };
         doc.nodes.push(Node {
             kind: NodeKind::Document,
@@ -90,6 +92,10 @@ impl Document {
 
     pub fn children(&self, id: NodeId) -> &[NodeId] {
         &self.nodes[id.0].children
+    }
+
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.nodes[id.0].parent
     }
 
     pub fn node_count(&self) -> usize {

@@ -66,14 +66,19 @@ pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8
 }
 
 fn load_fonts_from_dir(fonts: &mut text::FontContext, dir: &Path) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(ext) = path.extension() {
-                let ext_lower = ext.to_string_lossy().to_lowercase();
-                if ext_lower == "ttf" || ext_lower == "otf" {
-                    let _ = fonts.load_font_file(&path);
-                }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            load_fonts_from_dir(fonts, &path);
+            continue;
+        }
+        if let Some(ext) = path.extension() {
+            let ext_lower = ext.to_string_lossy().to_lowercase();
+            if ext_lower == "ttf" || ext_lower == "otf" {
+                let _ = fonts.load_font_file(&path);
             }
         }
     }
