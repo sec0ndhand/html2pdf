@@ -1,19 +1,24 @@
-# Cross-Language Bindings Progress Ledger
+# Advanced Rendering Progress Ledger
 
-Plan: docs/superpowers/plans/2026-07-08-cross-language-bindings.md
-Branch: feat/cross-language-bindings
-Base: 888b59e
+Plan: docs/superpowers/plans/2026-07-09-advanced-rendering.md
+Branch: feat/advanced-rendering
+Base: 031fd95
 
 ## Tasks
-Task 1: complete (commits 888b59e..0738adc, review clean, minor: err_free untested, CString NUL edge case)
-Task 2: complete (commits 0738adc..4c7956c, review clean, note: cargo build fails on macOS — use maturin or cargo check)
-Task 3: complete (commits 4c7956c..003fbd8, review clean, fixed: tokio->napi spawn_blocking, napi-build MSRV pin)
-Task 4: complete (commits 003fbd8..1352bc4, review clean, fixed: or-pattern type mismatch, JByteArray .into_raw())
-Task 5: complete (commits 1352bc4..85f4f91, review clean, note: CI needs JDK 21 for Kotlin 2.1.0)
-Task 6: complete (commits 85f4f91..fb6bcca, review clean, note: tests unverified locally — no dotnet SDK)
-Task 7: complete (commits fb6bcca..4ab6da6, review clean, fixed: Windows Dlopen → platform-split lib loading)
-Task 8: complete (commits 4ab6da6..daff687, review clean, note: uncompiled — no PHP SDK, used Binary<u8> instead of unsafe String)
-Task 9: complete (commits daff687..7118c2c, review clean, note: uncompiled — system Ruby 2.6 too old, fixed 3 magnus API bugs in brief)
-Task 10: complete (commits 7118c2c..2e141bf, review clean, used uniffi 0.32, added "lib" crate-type for cargo-swift)
-Task 11: complete (commit f4bb81e, review clean, CI + release workflows, fixed macos-13 → macos-15-intel)
-Task 12: complete (commit 3900888, review clean, workspace members + gitignore finalized)
+Task 1: complete (commits 031fd95..f281d58, review clean)
+Task 2: complete (commits f281d58..3b6fca4, review clean)
+Task 3: complete (commits 3b6fca4..b257afb, review clean)
+Task 4: complete (commits b257afb..a30e4f1, review clean after fix, minor: image dedup, negative-width edge case)
+Task 5: complete (commits a30e4f1..5a11d08, review clean)
+Task 6: complete (commits 5a11d08..d0c7ed8, review clean)
+Task 7: complete (commits d0c7ed8..7860426, review clean, minor: zero-len slice UB edge case in C FFI, 4 bindings unverified e2e due to missing toolchains)
+
+## Final Review
+Final whole-branch review: With fixes → fixes applied in d015069 (null-ptr UB, negative width, image dedup, _meta naming)
+
+Remaining minor items (not blocking merge):
+- Task 2: border-radius clamping uses simplified `min(w,h)/2` instead of CSS spec's proportional scaling
+- Task 4: image data cloned per draw call (could use Arc<[u8]>)
+- Task 5: lopdf 0.43 pulls heavy dependency tree (crypto/datetime)
+- Task 7: 4 bindings (Java/Kotlin/.NET/Swift) not e2e tested due to missing toolchains
+- SVG rasterization uses native pixel dimensions, not layout box size (may be blurry when scaled up)

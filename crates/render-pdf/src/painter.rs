@@ -8,7 +8,7 @@ use krilla::geom::{PathBuilder, Point, Rect as KRect, Size as KSize, Transform a
 use krilla::image::Image as KrillaImage;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
-use krilla::paint::Fill;
+use krilla::paint::{Fill, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use krilla::Document as KrillaDocument;
@@ -327,11 +327,11 @@ fn paint_background_and_border(
     x_offset_px: f32,
 ) {
     let background = styles.color.background_color;
-    if background.a > 0.0 {
-        let (tl, tr, br, bl) =
-            resolve_border_radii(styles, lb.border_rect.width, lb.border_rect.height);
-        let has_radius = tl > 0.0 || tr > 0.0 || br > 0.0 || bl > 0.0;
+    let (tl, tr, br, bl) =
+        resolve_border_radii(styles, lb.border_rect.width, lb.border_rect.height);
+    let has_radius = tl > 0.0 || tr > 0.0 || br > 0.0 || bl > 0.0;
 
+    if background.a > 0.0 {
         let bx = (lb.border_rect.x + x_offset_px) * PX_TO_PT;
         let by = (lb.border_rect.y - y_offset_px) * PX_TO_PT;
         let bw = lb.border_rect.width * PX_TO_PT;
@@ -379,45 +379,94 @@ fn paint_background_and_border(
 
     let border = &styles.border;
     let bw = styles.box_model.border_width;
-    let padding_rect = lb.padding_rect;
-    let border_rect = lb.border_rect;
 
-    paint_border_side(
-        surface,
-        border.top_style,
-        border.top_color,
-        border_rect.x + x_offset_px,
-        border_rect.y - y_offset_px,
-        border_rect.width,
-        bw.top,
-    );
-    paint_border_side(
-        surface,
-        border.bottom_style,
-        border.bottom_color,
-        border_rect.x + x_offset_px,
-        border_rect.y + border_rect.height - bw.bottom - y_offset_px,
-        border_rect.width,
-        bw.bottom,
-    );
-    paint_border_side(
-        surface,
-        border.left_style,
-        border.left_color,
-        border_rect.x + x_offset_px,
-        padding_rect.y - y_offset_px,
-        bw.left,
-        padding_rect.height,
-    );
-    paint_border_side(
-        surface,
-        border.right_style,
-        border.right_color,
-        padding_rect.x + padding_rect.width + x_offset_px,
-        padding_rect.y - y_offset_px,
-        bw.right,
-        padding_rect.height,
-    );
+    if has_radius {
+        // Stroke the rounded rect path for borders instead of drawing
+        // 4 separate rectangular sides.
+        let has_border = (border.top_style != BorderStyle::None && bw.top > 0.0)
+            || (border.right_style != BorderStyle::None && bw.right > 0.0)
+            || (border.bottom_style != BorderStyle::None && bw.bottom > 0.0)
+            || (border.left_style != BorderStyle::None && bw.left > 0.0);
+
+        if has_border {
+            let stroke_width = bw.top.max(bw.right).max(bw.bottom).max(bw.left);
+            let color = if border.top_style != BorderStyle::None {
+                border.top_color
+            } else if border.right_style != BorderStyle::None {
+                border.right_color
+            } else if border.bottom_style != BorderStyle::None {
+                border.bottom_color
+            } else {
+                border.left_color
+            };
+
+            // Inset the stroke path by half the stroke width so the
+            // stroke aligns with the outer edge of the border box.
+            let inset = stroke_width / 2.0;
+            let sx = (lb.border_rect.x + x_offset_px + inset) * PX_TO_PT;
+            let sy = (lb.border_rect.y - y_offset_px + inset) * PX_TO_PT;
+            let sw = (lb.border_rect.width - stroke_width).max(0.0) * PX_TO_PT;
+            let sh = (lb.border_rect.height - stroke_width).max(0.0) * PX_TO_PT;
+
+            let inset_tl = (tl - inset).max(0.0) * PX_TO_PT;
+            let inset_tr = (tr - inset).max(0.0) * PX_TO_PT;
+            let inset_br = (br - inset).max(0.0) * PX_TO_PT;
+            let inset_bl = (bl - inset).max(0.0) * PX_TO_PT;
+
+            if let Some(path) = rounded_rect_path(sx, sy, sw, sh, inset_tl, inset_tr, inset_br, inset_bl) {
+                surface.set_fill(None);
+                surface.set_stroke(Some(Stroke {
+                    paint: rgb::Color::new(color.r, color.g, color.b).into(),
+                    width: stroke_width * PX_TO_PT,
+                    opacity: NormalizedF32::new(color.a.clamp(0.0, 1.0))
+                        .unwrap_or(NormalizedF32::ONE),
+                    ..Default::default()
+                }));
+                surface.draw_path(&path);
+                surface.set_stroke(None);
+            }
+        }
+    } else {
+        let padding_rect = lb.padding_rect;
+        let border_rect = lb.border_rect;
+
+        paint_border_side(
+            surface,
+            border.top_style,
+            border.top_color,
+            border_rect.x + x_offset_px,
+            border_rect.y - y_offset_px,
+            border_rect.width,
+            bw.top,
+        );
+        paint_border_side(
+            surface,
+            border.bottom_style,
+            border.bottom_color,
+            border_rect.x + x_offset_px,
+            border_rect.y + border_rect.height - bw.bottom - y_offset_px,
+            border_rect.width,
+            bw.bottom,
+        );
+        paint_border_side(
+            surface,
+            border.left_style,
+            border.left_color,
+            border_rect.x + x_offset_px,
+            padding_rect.y - y_offset_px,
+            bw.left,
+            padding_rect.height,
+        );
+        paint_border_side(
+            surface,
+            border.right_style,
+            border.right_color,
+            padding_rect.x + padding_rect.width + x_offset_px,
+            padding_rect.y - y_offset_px,
+            bw.right,
+            padding_rect.height,
+        );
+    }
 }
 
 /// Resolve the four `border-radius` corners (top-left, top-right,
