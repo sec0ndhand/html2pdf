@@ -1,0 +1,17 @@
+[package]
+name = "html2pdf-swift"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+name = "html2pdf_swift"
+
+[dependencies]
+pdf2html = { path = "../.." }
+uniffi = "0.32"
+thiserror = "2"
+
+[build-dependencies]
+uniffi = { version = "0.32", features = ["build"] }
