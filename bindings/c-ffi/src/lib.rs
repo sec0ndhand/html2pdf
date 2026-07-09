@@ -9,9 +9,15 @@ pub struct Html2PdfOptions {
 
 #[no_mangle]
 pub extern "C" fn html2pdf_options_new() -> *mut Html2PdfOptions {
-    Box::into_raw(Box::new(Html2PdfOptions {
-        inner: pdf2html::ConvertOptions::default(),
-    }))
+    let result = catch_unwind(|| {
+        Box::into_raw(Box::new(Html2PdfOptions {
+            inner: pdf2html::ConvertOptions::default(),
+        }))
+    });
+    match result {
+        Ok(ptr) => ptr,
+        Err(_) => ptr::null_mut(),
+    }
 }
 
 #[no_mangle]
@@ -34,9 +40,11 @@ pub extern "C" fn html2pdf_options_add_font_dir(
 
 #[no_mangle]
 pub extern "C" fn html2pdf_options_free(opts: *mut Html2PdfOptions) {
-    if !opts.is_null() {
-        unsafe { drop(Box::from_raw(opts)) };
-    }
+    let _ = catch_unwind(|| {
+        if !opts.is_null() {
+            unsafe { drop(Box::from_raw(opts)) };
+        }
+    });
 }
 
 #[no_mangle]
@@ -108,14 +116,18 @@ pub extern "C" fn html2pdf_convert(
 
 #[no_mangle]
 pub extern "C" fn html2pdf_buf_free(buf: *mut u8, len: usize) {
-    if !buf.is_null() && len > 0 {
-        unsafe { drop(Vec::from_raw_parts(buf, len, len)) };
-    }
+    let _ = catch_unwind(|| {
+        if !buf.is_null() && len > 0 {
+            unsafe { drop(Vec::from_raw_parts(buf, len, len)) };
+        }
+    });
 }
 
 #[no_mangle]
 pub extern "C" fn html2pdf_err_free(err: *mut c_char) {
-    if !err.is_null() {
-        unsafe { drop(CString::from_raw(err)) };
-    }
+    let _ = catch_unwind(|| {
+        if !err.is_null() {
+            unsafe { drop(CString::from_raw(err)) };
+        }
+    });
 }
