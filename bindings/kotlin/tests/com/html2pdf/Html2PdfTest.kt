@@ -28,4 +28,19 @@ class Html2PdfKtTest {
         val pdf = Html2PdfKt.convert(html)
         assertEquals("%PDF-", String(pdf, 0, 5))
     }
+
+    @Test
+    fun `convert with base path`() {
+        val opts = KConvertOptions(basePath = ".")
+        val pdf = Html2PdfKt.convert("<html><body>test</body></html>", opts)
+        assertEquals("%PDF-", String(pdf, 0, 5))
+    }
+
+    @Test
+    fun `merge pdfs`() {
+        val pdfA = Html2PdfKt.convert("<html><body><p>Doc A</p></body></html>")
+        val pdfB = Html2PdfKt.convert("<html><body><p>Doc B</p></body></html>")
+        val merged = Html2PdfKt.mergePdfs(listOf(pdfA, pdfB))
+        assertEquals("%PDF-", String(merged, 0, 5))
+    }
 }

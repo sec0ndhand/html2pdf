@@ -11,7 +11,11 @@ use std::panic::catch_unwind;
 /// which would be undefined behavior if ever called on a `String` that Rust
 /// itself inspects (e.g. via `Display`/`to_string`) before it reaches PHP.
 #[php_function]
-pub fn html2pdf_convert(html: &str, font_dirs: Option<Vec<String>>) -> PhpResult<Binary<u8>> {
+pub fn html2pdf_convert(
+    html: &str,
+    font_dirs: Option<Vec<String>>,
+    base_path: Option<String>,
+) -> PhpResult<Binary<u8>> {
     let result = catch_unwind(std::panic::AssertUnwindSafe(|| {
         let options = pdf2html::ConvertOptions {
             font_dirs: font_dirs
@@ -19,9 +23,25 @@ pub fn html2pdf_convert(html: &str, font_dirs: Option<Vec<String>>) -> PhpResult
                 .into_iter()
                 .map(Into::into)
                 .collect(),
-            ..Default::default()
+            base_path: base_path.map(Into::into),
         };
         pdf2html::convert_html_to_pdf(html, options)
+    }));
+
+    match result {
+        Ok(Ok(bytes)) => Ok(Binary::from(bytes)),
+        Ok(Err(e)) => Err(PhpException::default(e.to_string())),
+        Err(_) => Err(PhpException::default("Internal panic in html2pdf".into())),
+    }
+}
+
+/// Merge multiple PDF documents (given as binary strings) into a single PDF,
+/// concatenating their pages in order.
+#[php_function]
+pub fn html2pdf_merge_pdfs(documents: Vec<Binary<u8>>) -> PhpResult<Binary<u8>> {
+    let result = catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let docs: Vec<Vec<u8>> = documents.into_iter().map(|d| d.to_vec()).collect();
+        pdf2html::merge_pdfs(docs)
     }));
 
     match result {
@@ -74,5 +94,31 @@ mod tests {
         };
         let pdf = pdf2html::convert_html_to_pdf("<html><body>test</body></html>", options).unwrap();
         assert_eq!(&pdf[0..5], b"%PDF-");
+    }
+
+    #[test]
+    fn accepts_base_path_option() {
+        let options = pdf2html::ConvertOptions {
+            base_path: Some(".".into()),
+            ..Default::default()
+        };
+        let pdf = pdf2html::convert_html_to_pdf("<html><body>test</body></html>", options).unwrap();
+        assert_eq!(&pdf[0..5], b"%PDF-");
+    }
+
+    #[test]
+    fn merges_two_pdfs() {
+        let pdf_a = pdf2html::convert_html_to_pdf(
+            "<html><body><p>Doc A</p></body></html>",
+            pdf2html::ConvertOptions::default(),
+        )
+        .unwrap();
+        let pdf_b = pdf2html::convert_html_to_pdf(
+            "<html><body><p>Doc B</p></body></html>",
+            pdf2html::ConvertOptions::default(),
+        )
+        .unwrap();
+        let merged = pdf2html::merge_pdfs(vec![pdf_a, pdf_b]).unwrap();
+        assert_eq!(&merged[0..5], b"%PDF-");
     }
 }
