@@ -177,7 +177,12 @@ pub unsafe extern "C" fn html2pdf_merge(
     out_err: *mut *mut c_char,
 ) -> i32 {
     let result = catch_unwind(|| {
-        if pdfs.is_null() || lens.is_null() || out_buf.is_null() || out_len.is_null() || out_err.is_null() {
+        if pdfs.is_null()
+            || lens.is_null()
+            || out_buf.is_null()
+            || out_len.is_null()
+            || out_err.is_null()
+        {
             return -1;
         }
         let mut docs = Vec::new();

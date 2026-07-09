@@ -66,7 +66,10 @@ pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8
 
     for i in 0..doc.node_count() {
         let id = NodeId(i);
-        if let NodeKind::Element { tag, attributes, .. } = &doc.node(id).kind {
+        if let NodeKind::Element {
+            tag, attributes, ..
+        } = &doc.node(id).kind
+        {
             match tag.as_str() {
                 "img" => {
                     if let Some(src) = attributes.get("src") {
@@ -200,15 +203,18 @@ pub fn merge_pdfs(documents: Vec<Vec<u8>>) -> Result<Vec<u8>, ConvertError> {
 
     let (pages_id, pages_object) = pages_object
         .ok_or_else(|| ConvertError::MergeError("no Pages root found in input documents".into()))?;
-    let (catalog_id, catalog_object) = catalog_object
-        .ok_or_else(|| ConvertError::MergeError("no Catalog root found in input documents".into()))?;
+    let (catalog_id, catalog_object) = catalog_object.ok_or_else(|| {
+        ConvertError::MergeError("no Catalog root found in input documents".into())
+    })?;
 
     // Re-parent every page under the merged "Pages" object.
     for (object_id, object) in &documents_pages {
         if let Ok(dict) = object.as_dict() {
             let mut dict = dict.clone();
             dict.set("Parent", pages_id);
-            merged.objects.insert(*object_id, lopdf::Object::Dictionary(dict));
+            merged
+                .objects
+                .insert(*object_id, lopdf::Object::Dictionary(dict));
         }
     }
 
@@ -222,14 +228,18 @@ pub fn merge_pdfs(documents: Vec<Vec<u8>>) -> Result<Vec<u8>, ConvertError> {
                 .map(|&id| lopdf::Object::Reference(id))
                 .collect::<Vec<_>>(),
         );
-        merged.objects.insert(pages_id, lopdf::Object::Dictionary(dict));
+        merged
+            .objects
+            .insert(pages_id, lopdf::Object::Dictionary(dict));
     }
 
     if let Ok(dict) = catalog_object.as_dict() {
         let mut dict = dict.clone();
         dict.set("Pages", pages_id);
         dict.remove(b"Outlines");
-        merged.objects.insert(catalog_id, lopdf::Object::Dictionary(dict));
+        merged
+            .objects
+            .insert(catalog_id, lopdf::Object::Dictionary(dict));
     }
 
     merged.trailer.set("Root", catalog_id);

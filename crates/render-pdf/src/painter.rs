@@ -280,7 +280,10 @@ fn paint_box(
     }
 
     // Draw images and SVGs for replaced elements.
-    if let NodeKind::Element { tag, attributes, .. } = &doc.node(lb.node_id).kind {
+    if let NodeKind::Element {
+        tag, attributes, ..
+    } = &doc.node(lb.node_id).kind
+    {
         let image_key = match tag.as_str() {
             "img" => attributes.get("src").cloned(),
             "svg" => Some(format!("__svg_{}", lb.node_id.0)),
@@ -413,7 +416,9 @@ fn paint_background_and_border(
             let inset_br = (br - inset).max(0.0) * PX_TO_PT;
             let inset_bl = (bl - inset).max(0.0) * PX_TO_PT;
 
-            if let Some(path) = rounded_rect_path(sx, sy, sw, sh, inset_tl, inset_tr, inset_br, inset_bl) {
+            if let Some(path) =
+                rounded_rect_path(sx, sy, sw, sh, inset_tl, inset_tr, inset_br, inset_bl)
+            {
                 surface.set_fill(None);
                 surface.set_stroke(Some(Stroke {
                     paint: rgb::Color::new(color.r, color.g, color.b).into(),
@@ -850,7 +855,8 @@ mod tests {
     #[test]
     fn renders_valid_pdf() {
         let (doc, fonts) = setup();
-        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new()).expect("rendering should succeed");
+        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new())
+            .expect("rendering should succeed");
 
         assert!(
             bytes.len() > 100,
@@ -865,7 +871,8 @@ mod tests {
     #[test]
     fn renders_nonempty_with_text() {
         let (doc, fonts) = setup();
-        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new()).expect("rendering should succeed");
+        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new())
+            .expect("rendering should succeed");
 
         assert!(
             bytes.len() > 1000,

@@ -180,7 +180,14 @@ fn merge_with_no_documents_errors() {
         let mut len: usize = 0;
         let mut err: *mut i8 = ptr::null_mut();
 
-        let rc = html2pdf_merge(pdfs.as_ptr(), lens.as_ptr(), 0, &mut buf, &mut len, &mut err);
+        let rc = html2pdf_merge(
+            pdfs.as_ptr(),
+            lens.as_ptr(),
+            0,
+            &mut buf,
+            &mut len,
+            &mut err,
+        );
 
         assert_eq!(rc, 1, "merge with zero documents should return an error");
         assert!(!err.is_null());

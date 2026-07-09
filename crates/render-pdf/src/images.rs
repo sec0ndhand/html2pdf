@@ -178,7 +178,12 @@ mod tests {
     fn png_dimensions_correct() {
         let data = include_bytes!("../../../tests/fixtures/logo.png");
         let (w, h) = png_dimensions(data).unwrap();
-        assert!(w > 0.0 && h > 0.0, "dimensions should be positive: {}x{}", w, h);
+        assert!(
+            w > 0.0 && h > 0.0,
+            "dimensions should be positive: {}x{}",
+            w,
+            h
+        );
     }
 
     #[test]

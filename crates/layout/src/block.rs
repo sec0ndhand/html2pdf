@@ -84,7 +84,8 @@ fn layout_block_children(
 
         // Replaced elements: <img> and <svg> are laid out as fixed-size
         // blocks without recursing into their children.
-        let is_replaced = matches!(&node.kind, NodeKind::Element { tag, .. } if tag == "img" || tag == "svg");
+        let is_replaced =
+            matches!(&node.kind, NodeKind::Element { tag, .. } if tag == "img" || tag == "svg");
         if is_replaced {
             let intrinsic_w = match styles.size.width {
                 Dimension::Px(w) => w,

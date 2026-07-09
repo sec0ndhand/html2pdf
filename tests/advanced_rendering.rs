@@ -158,12 +158,17 @@ fn comprehensive_three_feature_test() {
 
     let merged_doc = lopdf::Document::load_mem(&merged).unwrap();
     let page_count = merged_doc.get_pages().len();
-    assert!(page_count >= 2, "merged should have >= 2 pages, got {}", page_count);
+    assert!(
+        page_count >= 2,
+        "merged should have >= 2 pages, got {}",
+        page_count
+    );
 
     // --- Part 3: SVG + image HTML → PDF ---
     // 1x1 red PNG as data URI
     let data_uri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
-    let svg_html = format!(r##"<html><body>
+    let svg_html = format!(
+        r##"<html><body>
         <svg width="200" height="150" xmlns="http://www.w3.org/2000/svg">
             <rect width="200" height="150" fill="#ecf0f1"/>
             <circle cx="100" cy="75" r="50" fill="#9b59b6"/>
@@ -171,7 +176,8 @@ fn comprehensive_three_feature_test() {
         </svg>
         <img src="logo.png" />
         <img src="{data_uri}" />
-    </body></html>"##);
+    </body></html>"##
+    );
 
     let svg_options = pdf2html::ConvertOptions {
         base_path: Some(fixtures.clone()),
@@ -186,7 +192,11 @@ fn comprehensive_three_feature_test() {
 
     let final_doc = lopdf::Document::load_mem(&final_pdf).unwrap();
     let final_pages = final_doc.get_pages().len();
-    assert!(final_pages >= 3, "final should have >= 3 pages, got {}", final_pages);
+    assert!(
+        final_pages >= 3,
+        "final should have >= 3 pages, got {}",
+        final_pages
+    );
 
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-comprehensive.pdf");
     std::fs::create_dir_all(out.parent().unwrap()).ok();
