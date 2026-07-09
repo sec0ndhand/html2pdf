@@ -14,7 +14,7 @@ use lightningcss::rules::CssRule;
 use lightningcss::stylesheet::{ParserOptions, StyleSheet};
 use lightningcss::traits::ToCss;
 use lightningcss::values::color::CssColor;
-use lightningcss::values::length::LengthPercentageOrAuto;
+use lightningcss::values::length::{LengthPercentage, LengthPercentageOrAuto};
 
 use pdf2html_core::geometry::Sides;
 use pdf2html_core::node::{Document, NodeId, NodeKind};
@@ -72,6 +72,10 @@ pub enum OwnedProperty {
     BorderBottomColor(CssColor),
     BorderLeftColor(CssColor),
     LineHeight(CssLineHeight),
+    BorderTopLeftRadius(LengthPercentage),
+    BorderTopRightRadius(LengthPercentage),
+    BorderBottomRightRadius(LengthPercentage),
+    BorderBottomLeftRadius(LengthPercentage),
 }
 
 /// Extract `OwnedProperty` values from a borrowed LightningCSS `Property`.
@@ -190,6 +194,29 @@ fn collect_owned_properties(property: &Property<'_>) -> Vec<OwnedProperty> {
             OwnedProperty::BorderLeftColor(b.color.clone()),
         ],
 
+        // Border radius longhands
+        Property::BorderTopLeftRadius(size, _) => {
+            vec![OwnedProperty::BorderTopLeftRadius(size.0.clone())]
+        }
+        Property::BorderTopRightRadius(size, _) => {
+            vec![OwnedProperty::BorderTopRightRadius(size.0.clone())]
+        }
+        Property::BorderBottomLeftRadius(size, _) => {
+            vec![OwnedProperty::BorderBottomLeftRadius(size.0.clone())]
+        }
+        Property::BorderBottomRightRadius(size, _) => {
+            vec![OwnedProperty::BorderBottomRightRadius(size.0.clone())]
+        }
+        // Border radius shorthand
+        Property::BorderRadius(br, _) => {
+            vec![
+                OwnedProperty::BorderTopLeftRadius(br.top_left.0.clone()),
+                OwnedProperty::BorderTopRightRadius(br.top_right.0.clone()),
+                OwnedProperty::BorderBottomRightRadius(br.bottom_right.0.clone()),
+                OwnedProperty::BorderBottomLeftRadius(br.bottom_left.0.clone()),
+            ]
+        }
+
         _ => vec![],
     }
 }
@@ -297,6 +324,22 @@ fn apply_owned_property(prop: &OwnedProperty, styles: &mut ComputedStyles, paren
         OwnedProperty::LineHeight(lh) => {
             styles.typography.line_height =
                 resolve::line_height_to_px(lh, styles.typography.font_size);
+        }
+        OwnedProperty::BorderTopLeftRadius(lp) => {
+            styles.border_radius.top_left =
+                resolve::length_percentage_to_dimension(lp, parent_font_size);
+        }
+        OwnedProperty::BorderTopRightRadius(lp) => {
+            styles.border_radius.top_right =
+                resolve::length_percentage_to_dimension(lp, parent_font_size);
+        }
+        OwnedProperty::BorderBottomRightRadius(lp) => {
+            styles.border_radius.bottom_right =
+                resolve::length_percentage_to_dimension(lp, parent_font_size);
+        }
+        OwnedProperty::BorderBottomLeftRadius(lp) => {
+            styles.border_radius.bottom_left =
+                resolve::length_percentage_to_dimension(lp, parent_font_size);
         }
     }
 }
@@ -732,5 +775,65 @@ mod tests {
 
         // find_all_elements sanity check: exactly one <p> in the document.
         assert_eq!(find_all_elements(&doc, doc.root(), "p").len(), 1);
+    }
+
+    #[test]
+    fn border_radius_shorthand_parses() {
+        let mut resolver = StyleResolver::new();
+        resolver
+            .add_stylesheet("div { border-radius: 10px; }")
+            .unwrap();
+        let parsed = parse_html("<div>test</div>").unwrap();
+        let doc = resolver.resolve(&parsed).unwrap();
+
+        let div = find_element_in_doc(&doc, doc.root(), "div").expect("div element");
+        let styles = doc.node(div).kind.styles().expect("div has styles");
+        assert_eq!(
+            styles.border_radius.top_left,
+            pdf2html_core::style::Dimension::Px(10.0)
+        );
+        assert_eq!(
+            styles.border_radius.top_right,
+            pdf2html_core::style::Dimension::Px(10.0)
+        );
+        assert_eq!(
+            styles.border_radius.bottom_right,
+            pdf2html_core::style::Dimension::Px(10.0)
+        );
+        assert_eq!(
+            styles.border_radius.bottom_left,
+            pdf2html_core::style::Dimension::Px(10.0)
+        );
+    }
+
+    #[test]
+    fn border_radius_longhands_parse() {
+        let mut resolver = StyleResolver::new();
+        resolver
+            .add_stylesheet(
+                "div { border-top-left-radius: 5px; border-bottom-right-radius: 50%; }",
+            )
+            .unwrap();
+        let parsed = parse_html("<div>test</div>").unwrap();
+        let doc = resolver.resolve(&parsed).unwrap();
+
+        let div = find_element_in_doc(&doc, doc.root(), "div").expect("div element");
+        let styles = doc.node(div).kind.styles().expect("div has styles");
+        assert_eq!(
+            styles.border_radius.top_left,
+            pdf2html_core::style::Dimension::Px(5.0)
+        );
+        assert_eq!(
+            styles.border_radius.top_right,
+            pdf2html_core::style::Dimension::Px(0.0)
+        );
+        assert_eq!(
+            styles.border_radius.bottom_right,
+            pdf2html_core::style::Dimension::Percent(50.0)
+        );
+        assert_eq!(
+            styles.border_radius.bottom_left,
+            pdf2html_core::style::Dimension::Px(0.0)
+        );
     }
 }

@@ -82,6 +82,22 @@ fn length_value_to_px(len: &LengthValue, parent_font_size: f32) -> f32 {
     }
 }
 
+/// Convert a `LengthPercentage` (as used by e.g. `border-radius`) into our
+/// IR `Dimension`, preserving percentages rather than resolving them
+/// eagerly (they depend on box geometry, not just font size).
+pub fn length_percentage_to_dimension(
+    lp: &LengthPercentage,
+    parent_font_size: f32,
+) -> style::Dimension {
+    match lp {
+        LengthPercentage::Dimension(len) => {
+            style::Dimension::Px(length_value_to_px(len, parent_font_size))
+        }
+        LengthPercentage::Percentage(pct) => style::Dimension::Percent(pct.0 * 100.0),
+        LengthPercentage::Calc(_) => style::Dimension::Px(0.0),
+    }
+}
+
 /// Resolve a `LengthPercentageOrAuto` to pixels, treating `auto` as `None`.
 pub fn length_percentage_or_auto_to_px(
     value: &LengthPercentageOrAuto,
