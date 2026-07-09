@@ -85,7 +85,11 @@ impl FontContext {
     pub fn match_font(&self, family: &str, weight: u16, style: FontStyle) -> Option<FontId> {
         let generic_families: &[&str] = match family {
             "sans-serif" | "-apple-system" | "system-ui" => &[
-                "Helvetica", "Helvetica Neue", "Arial", "Roboto", "SF Pro Text",
+                "Helvetica",
+                "Helvetica Neue",
+                "Arial",
+                "Roboto",
+                "SF Pro Text",
             ],
             "serif" => &["Times New Roman", "Times", "Georgia"],
             "monospace" => &["Monaco", "Courier New", "Courier", "Menlo"],
@@ -116,9 +120,7 @@ impl FontContext {
             .iter()
             .enumerate()
             .find(|(_, f)| {
-                f.family_name.eq_ignore_ascii_case(family)
-                    && f.weight == weight
-                    && f.style == style
+                f.family_name.eq_ignore_ascii_case(family) && f.weight == weight && f.style == style
             })
             .map(|(i, _)| FontId(i))
     }
@@ -168,7 +170,8 @@ mod tests {
     use std::path::Path;
 
     fn test_font_path() -> std::path::PathBuf {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/Roboto-Regular.ttf");
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/Roboto-Regular.ttf");
         if !path.exists() {
             panic!(
                 "Test font not found at {:?}. Run: curl -L -o tests/fixtures/Roboto-Regular.ttf \
@@ -193,7 +196,10 @@ mod tests {
         let id = ctx.load_font_file(&test_font_path()).unwrap();
         let width = ctx.measure_char(id, 'A', 16.0);
         assert!(width > 0.0, "char 'A' should have nonzero width");
-        assert!(width < 20.0, "char 'A' at 16px should be less than 20px wide");
+        assert!(
+            width < 20.0,
+            "char 'A' at 16px should be less than 20px wide"
+        );
     }
 
     #[test]

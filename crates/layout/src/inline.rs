@@ -130,10 +130,17 @@ pub fn layout_inline_content(
 
     let total_height = lines.len() as f32 * line_height;
 
-    InlineResult { lines, total_height }
+    InlineResult {
+        lines,
+        total_height,
+    }
 }
 
-fn collect_inline_words<'a>(doc: &'a Document, parent_id: NodeId, words: &mut Vec<(NodeId, &'a str)>) {
+fn collect_inline_words<'a>(
+    doc: &'a Document,
+    parent_id: NodeId,
+    words: &mut Vec<(NodeId, &'a str)>,
+) {
     for &child_id in doc.children(parent_id) {
         let node = doc.node(child_id);
         match &node.kind {
@@ -162,7 +169,8 @@ mod tests {
 
     fn test_font_ctx() -> (FontContext, FontId) {
         let mut ctx = FontContext::new();
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/Roboto-Regular.ttf");
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/Roboto-Regular.ttf");
         let id = ctx.load_font_file(&path).expect("test font should load");
         (ctx, id)
     }

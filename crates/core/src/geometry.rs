@@ -32,12 +32,16 @@ pub struct Rect {
 
 impl Rect {
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     pub fn contains(&self, p: Point) -> bool {
-        p.x >= self.x && p.x <= self.x + self.width
-            && p.y >= self.y && p.y <= self.y + self.height
+        p.x >= self.x && p.x <= self.x + self.width && p.y >= self.y && p.y <= self.y + self.height
     }
 }
 
@@ -51,7 +55,12 @@ pub struct Sides {
 
 impl Sides {
     pub fn new(top: f32, right: f32, bottom: f32, left: f32) -> Self {
-        Self { top, right, bottom, left }
+        Self {
+            top,
+            right,
+            bottom,
+            left,
+        }
     }
 
     pub fn all(value: f32) -> Self {
@@ -82,6 +91,6 @@ mod tests {
     fn sides_horizontal_vertical() {
         let s = Sides::new(10.0, 20.0, 30.0, 40.0);
         assert_eq!(s.horizontal(), 60.0); // left + right
-        assert_eq!(s.vertical(), 40.0);   // top + bottom
+        assert_eq!(s.vertical(), 40.0); // top + bottom
     }
 }

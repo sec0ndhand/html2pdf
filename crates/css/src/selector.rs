@@ -137,10 +137,7 @@ pub fn matches_simple_selector(
             .get("class")
             .map(|classes| classes.split_whitespace().any(|c| c == name))
             .unwrap_or(false),
-        SimpleSelector::Id(name) => attributes
-            .get("id")
-            .map(|id| id == name)
-            .unwrap_or(false),
+        SimpleSelector::Id(name) => attributes.get("id").map(|id| id == name).unwrap_or(false),
     }
 }
 

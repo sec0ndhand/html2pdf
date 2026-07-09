@@ -20,8 +20,11 @@ pub extern "C" fn html2pdf_options_new() -> *mut Html2PdfOptions {
     }
 }
 
+/// # Safety
+/// `opts` must be a valid pointer from `html2pdf_options_new` (or null).
+/// `path` must be a valid null-terminated C string (or null).
 #[no_mangle]
-pub extern "C" fn html2pdf_options_add_font_dir(
+pub unsafe extern "C" fn html2pdf_options_add_font_dir(
     opts: *mut Html2PdfOptions,
     path: *const c_char,
 ) {
@@ -38,8 +41,11 @@ pub extern "C" fn html2pdf_options_add_font_dir(
     let _ = result;
 }
 
+/// # Safety
+/// `opts` must be a valid pointer from `html2pdf_options_new` (or null).
+/// After this call, the pointer is invalid and must not be reused.
 #[no_mangle]
-pub extern "C" fn html2pdf_options_free(opts: *mut Html2PdfOptions) {
+pub unsafe extern "C" fn html2pdf_options_free(opts: *mut Html2PdfOptions) {
     let _ = catch_unwind(|| {
         if !opts.is_null() {
             unsafe { drop(Box::from_raw(opts)) };
@@ -47,8 +53,12 @@ pub extern "C" fn html2pdf_options_free(opts: *mut Html2PdfOptions) {
     });
 }
 
+/// # Safety
+/// `html` must be a valid null-terminated C string.
+/// `opts` may be null (defaults are used) or a valid pointer from `html2pdf_options_new`.
+/// `out_buf`, `out_len`, and `out_err` must be valid, non-null, writable pointers.
 #[no_mangle]
-pub extern "C" fn html2pdf_convert(
+pub unsafe extern "C" fn html2pdf_convert(
     html: *const c_char,
     opts: *const Html2PdfOptions,
     out_buf: *mut *mut u8,
@@ -94,10 +104,6 @@ pub extern "C" fn html2pdf_convert(
     match result {
         Ok(code) => code,
         Err(_) => {
-            // A panic was caught. The caller must never read uninitialized
-            // memory through these out-pointers, so write safe defaults
-            // before signaling failure, but only if the pointers themselves
-            // are valid (mirrors the null checks done in the non-panic path).
             unsafe {
                 if !out_buf.is_null() {
                     *out_buf = ptr::null_mut();
@@ -114,8 +120,11 @@ pub extern "C" fn html2pdf_convert(
     }
 }
 
+/// # Safety
+/// `buf` must be a pointer previously returned via `out_buf` from `html2pdf_convert`,
+/// and `len` must be the corresponding `out_len` value. After this call the pointer is invalid.
 #[no_mangle]
-pub extern "C" fn html2pdf_buf_free(buf: *mut u8, len: usize) {
+pub unsafe extern "C" fn html2pdf_buf_free(buf: *mut u8, len: usize) {
     let _ = catch_unwind(|| {
         if !buf.is_null() && len > 0 {
             unsafe { drop(Vec::from_raw_parts(buf, len, len)) };
@@ -123,8 +132,11 @@ pub extern "C" fn html2pdf_buf_free(buf: *mut u8, len: usize) {
     });
 }
 
+/// # Safety
+/// `err` must be a pointer previously returned via `out_err` from `html2pdf_convert` (or null).
+/// After this call the pointer is invalid.
 #[no_mangle]
-pub extern "C" fn html2pdf_err_free(err: *mut c_char) {
+pub unsafe extern "C" fn html2pdf_err_free(err: *mut c_char) {
     let _ = catch_unwind(|| {
         if !err.is_null() {
             unsafe { drop(CString::from_raw(err)) };

@@ -122,10 +122,10 @@ fn collect_owned_properties(property: &Property<'_>) -> Vec<OwnedProperty> {
         Property::BorderBottomWidth(w) => vec![OwnedProperty::BorderBottomWidth(w.clone())],
         Property::BorderLeftWidth(w) => vec![OwnedProperty::BorderLeftWidth(w.clone())],
         // Border longhands: style
-        Property::BorderTopStyle(s) => vec![OwnedProperty::BorderTopStyle(s.clone())],
-        Property::BorderRightStyle(s) => vec![OwnedProperty::BorderRightStyle(s.clone())],
-        Property::BorderBottomStyle(s) => vec![OwnedProperty::BorderBottomStyle(s.clone())],
-        Property::BorderLeftStyle(s) => vec![OwnedProperty::BorderLeftStyle(s.clone())],
+        Property::BorderTopStyle(s) => vec![OwnedProperty::BorderTopStyle(*s)],
+        Property::BorderRightStyle(s) => vec![OwnedProperty::BorderRightStyle(*s)],
+        Property::BorderBottomStyle(s) => vec![OwnedProperty::BorderBottomStyle(*s)],
+        Property::BorderLeftStyle(s) => vec![OwnedProperty::BorderLeftStyle(*s)],
         // Border longhands: color
         Property::BorderTopColor(c) => vec![OwnedProperty::BorderTopColor(c.clone())],
         Property::BorderRightColor(c) => vec![OwnedProperty::BorderRightColor(c.clone())],
@@ -135,22 +135,22 @@ fn collect_owned_properties(property: &Property<'_>) -> Vec<OwnedProperty> {
         // Border side shorthands (e.g. `border-bottom: 2px solid #ccc`)
         Property::BorderTop(b) => vec![
             OwnedProperty::BorderTopWidth(b.width.clone()),
-            OwnedProperty::BorderTopStyle(b.style.clone()),
+            OwnedProperty::BorderTopStyle(b.style),
             OwnedProperty::BorderTopColor(b.color.clone()),
         ],
         Property::BorderRight(b) => vec![
             OwnedProperty::BorderRightWidth(b.width.clone()),
-            OwnedProperty::BorderRightStyle(b.style.clone()),
+            OwnedProperty::BorderRightStyle(b.style),
             OwnedProperty::BorderRightColor(b.color.clone()),
         ],
         Property::BorderBottom(b) => vec![
             OwnedProperty::BorderBottomWidth(b.width.clone()),
-            OwnedProperty::BorderBottomStyle(b.style.clone()),
+            OwnedProperty::BorderBottomStyle(b.style),
             OwnedProperty::BorderBottomColor(b.color.clone()),
         ],
         Property::BorderLeft(b) => vec![
             OwnedProperty::BorderLeftWidth(b.width.clone()),
-            OwnedProperty::BorderLeftStyle(b.style.clone()),
+            OwnedProperty::BorderLeftStyle(b.style),
             OwnedProperty::BorderLeftColor(b.color.clone()),
         ],
 
@@ -162,10 +162,10 @@ fn collect_owned_properties(property: &Property<'_>) -> Vec<OwnedProperty> {
             OwnedProperty::BorderLeftWidth(bw.left.clone()),
         ],
         Property::BorderStyle(bs) => vec![
-            OwnedProperty::BorderTopStyle(bs.top.clone()),
-            OwnedProperty::BorderRightStyle(bs.right.clone()),
-            OwnedProperty::BorderBottomStyle(bs.bottom.clone()),
-            OwnedProperty::BorderLeftStyle(bs.left.clone()),
+            OwnedProperty::BorderTopStyle(bs.top),
+            OwnedProperty::BorderRightStyle(bs.right),
+            OwnedProperty::BorderBottomStyle(bs.bottom),
+            OwnedProperty::BorderLeftStyle(bs.left),
         ],
         Property::BorderColor(bc) => vec![
             OwnedProperty::BorderTopColor(bc.top.clone()),
@@ -177,16 +177,16 @@ fn collect_owned_properties(property: &Property<'_>) -> Vec<OwnedProperty> {
         // `border: 1px solid #ccc` — sets all four sides
         Property::Border(b) => vec![
             OwnedProperty::BorderTopWidth(b.width.clone()),
-            OwnedProperty::BorderTopStyle(b.style.clone()),
+            OwnedProperty::BorderTopStyle(b.style),
             OwnedProperty::BorderTopColor(b.color.clone()),
             OwnedProperty::BorderRightWidth(b.width.clone()),
-            OwnedProperty::BorderRightStyle(b.style.clone()),
+            OwnedProperty::BorderRightStyle(b.style),
             OwnedProperty::BorderRightColor(b.color.clone()),
             OwnedProperty::BorderBottomWidth(b.width.clone()),
-            OwnedProperty::BorderBottomStyle(b.style.clone()),
+            OwnedProperty::BorderBottomStyle(b.style),
             OwnedProperty::BorderBottomColor(b.color.clone()),
             OwnedProperty::BorderLeftWidth(b.width.clone()),
-            OwnedProperty::BorderLeftStyle(b.style.clone()),
+            OwnedProperty::BorderLeftStyle(b.style),
             OwnedProperty::BorderLeftColor(b.color.clone()),
         ],
 
@@ -247,16 +247,20 @@ fn apply_owned_property(prop: &OwnedProperty, styles: &mut ComputedStyles, paren
             apply_length(&mut styles.box_model.padding.left, p, parent_font_size)
         }
         OwnedProperty::BorderTopWidth(w) => {
-            styles.box_model.border_width.top = resolve::border_side_width_to_px(w, parent_font_size);
+            styles.box_model.border_width.top =
+                resolve::border_side_width_to_px(w, parent_font_size);
         }
         OwnedProperty::BorderRightWidth(w) => {
-            styles.box_model.border_width.right = resolve::border_side_width_to_px(w, parent_font_size);
+            styles.box_model.border_width.right =
+                resolve::border_side_width_to_px(w, parent_font_size);
         }
         OwnedProperty::BorderBottomWidth(w) => {
-            styles.box_model.border_width.bottom = resolve::border_side_width_to_px(w, parent_font_size);
+            styles.box_model.border_width.bottom =
+                resolve::border_side_width_to_px(w, parent_font_size);
         }
         OwnedProperty::BorderLeftWidth(w) => {
-            styles.box_model.border_width.left = resolve::border_side_width_to_px(w, parent_font_size);
+            styles.box_model.border_width.left =
+                resolve::border_side_width_to_px(w, parent_font_size);
         }
         OwnedProperty::BorderTopStyle(s) => {
             styles.border.top_style = resolve::line_style_to_border_style(s);
@@ -291,7 +295,8 @@ fn apply_owned_property(prop: &OwnedProperty, styles: &mut ComputedStyles, paren
             }
         }
         OwnedProperty::LineHeight(lh) => {
-            styles.typography.line_height = resolve::line_height_to_px(lh, styles.typography.font_size);
+            styles.typography.line_height =
+                resolve::line_height_to_px(lh, styles.typography.font_size);
         }
     }
 }
@@ -335,9 +340,7 @@ fn apply_ua_defaults(tag: &str, styles: &mut ComputedStyles) {
     styles.display = match tag {
         "html" | "body" | "div" | "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol"
         | "li" | "section" | "article" | "header" | "footer" | "main" | "nav" | "table"
-        | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th" | "caption" => {
-            style::Display::Block
-        }
+        | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th" | "caption" => style::Display::Block,
         "span" | "a" | "strong" | "em" | "b" | "i" | "u" | "code" => style::Display::Inline,
         "head" | "script" | "style" | "meta" | "link" | "title" => style::Display::None,
         _ => style::Display::Block,
@@ -401,8 +404,8 @@ impl StyleResolver {
     /// Rules are appended in source order, which (together with
     /// specificity) determines cascade precedence in `resolve()`.
     pub fn add_stylesheet(&mut self, css: &str) -> Result<(), CssError> {
-        let stylesheet =
-            StyleSheet::parse(css, ParserOptions::default()).map_err(|e| CssError::ParseError(e.to_string()))?;
+        let stylesheet = StyleSheet::parse(css, ParserOptions::default())
+            .map_err(|e| CssError::ParseError(e.to_string()))?;
 
         for rule in &stylesheet.rules.0 {
             if let CssRule::Page(page_rule) = rule {
@@ -413,16 +416,24 @@ impl StyleResolver {
                     .chain(page_rule.declarations.important_declarations.iter())
                 {
                     if let Property::Margin(margin) = prop {
-                        if let Some(v) = resolve::length_percentage_or_auto_to_px(&margin.top, 16.0, 0.0) {
+                        if let Some(v) =
+                            resolve::length_percentage_or_auto_to_px(&margin.top, 16.0, 0.0)
+                        {
                             self.page_margins.top = v;
                         }
-                        if let Some(v) = resolve::length_percentage_or_auto_to_px(&margin.right, 16.0, 0.0) {
+                        if let Some(v) =
+                            resolve::length_percentage_or_auto_to_px(&margin.right, 16.0, 0.0)
+                        {
                             self.page_margins.right = v;
                         }
-                        if let Some(v) = resolve::length_percentage_or_auto_to_px(&margin.bottom, 16.0, 0.0) {
+                        if let Some(v) =
+                            resolve::length_percentage_or_auto_to_px(&margin.bottom, 16.0, 0.0)
+                        {
                             self.page_margins.bottom = v;
                         }
-                        if let Some(v) = resolve::length_percentage_or_auto_to_px(&margin.left, 16.0, 0.0) {
+                        if let Some(v) =
+                            resolve::length_percentage_or_auto_to_px(&margin.left, 16.0, 0.0)
+                        {
                             self.page_margins.left = v;
                         }
                     }
@@ -656,7 +667,9 @@ mod tests {
     #[test]
     fn resolve_display_none() {
         let mut resolver = StyleResolver::new();
-        resolver.add_stylesheet(".hidden { display: none; }").unwrap();
+        resolver
+            .add_stylesheet(".hidden { display: none; }")
+            .unwrap();
         let parsed = parse_html(r#"<div class="hidden">Hi</div>"#).unwrap();
         let doc = resolver.resolve(&parsed).unwrap();
 

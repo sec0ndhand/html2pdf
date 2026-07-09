@@ -57,7 +57,11 @@ mod tests {
     #[test]
     fn converts_simple_html_to_pdf() {
         let pdf = do_convert("<html><body><p>Hello</p></body></html>", None).unwrap();
-        assert!(pdf.len() > 100, "PDF should be non-trivial, got {} bytes", pdf.len());
+        assert!(
+            pdf.len() > 100,
+            "PDF should be non-trivial, got {} bytes",
+            pdf.len()
+        );
         assert_eq!(&pdf[0..5], b"%PDF-");
     }
 

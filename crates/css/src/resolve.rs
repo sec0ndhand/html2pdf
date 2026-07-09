@@ -1,14 +1,16 @@
 //! Mapping from LightningCSS's typed property representation to our own
 //! (lifetime-free) IR style types in `pdf2html_core::style`.
 
+use lightningcss::printer::PrinterOptions;
 use lightningcss::properties::border::{BorderSideWidth, LineStyle as CssLineStyle};
-use lightningcss::properties::display::{Display as CssDisplay, DisplayInside, DisplayKeyword, DisplayOutside};
+use lightningcss::properties::display::{
+    Display as CssDisplay, DisplayInside, DisplayKeyword, DisplayOutside,
+};
 use lightningcss::properties::font::{
     AbsoluteFontSize, AbsoluteFontWeight, FontFamily as CssFontFamily, FontSize as CssFontSize,
     FontWeight as CssFontWeight, LineHeight as CssLineHeight, RelativeFontSize,
 };
 use lightningcss::properties::Property;
-use lightningcss::printer::PrinterOptions;
 use lightningcss::traits::ToCss;
 use lightningcss::values::color::CssColor;
 use lightningcss::values::length::{Length, LengthPercentage, LengthPercentageOrAuto, LengthValue};
@@ -172,7 +174,11 @@ pub fn line_height_to_px(lh: &CssLineHeight, font_size: f32) -> f32 {
 
 /// Apply a single typed CSS property to a `ComputedStyles`, mutating it in
 /// place. Unrecognized/unsupported properties are ignored.
-pub fn apply_property(property: &Property<'_>, styles: &mut style::ComputedStyles, parent_font_size: f32) {
+pub fn apply_property(
+    property: &Property<'_>,
+    styles: &mut style::ComputedStyles,
+    parent_font_size: f32,
+) {
     match property {
         Property::Color(c) => {
             if let Some(color) = css_color_to_owned(c) {

@@ -29,21 +29,13 @@ fn convert_simple_html_returns_pdf() {
         let opts = html2pdf_options_new();
         assert!(!opts.is_null());
 
-        let html = CString::new(
-            "<html><body><p>Hello from C FFI</p></body></html>"
-        ).unwrap();
+        let html = CString::new("<html><body><p>Hello from C FFI</p></body></html>").unwrap();
 
         let mut buf: *mut u8 = ptr::null_mut();
         let mut len: usize = 0;
         let mut err: *mut i8 = ptr::null_mut();
 
-        let rc = html2pdf_convert(
-            html.as_ptr(),
-            opts,
-            &mut buf,
-            &mut len,
-            &mut err,
-        );
+        let rc = html2pdf_convert(html.as_ptr(), opts, &mut buf, &mut len, &mut err);
 
         assert_eq!(rc, 0, "convert should succeed");
         assert!(!buf.is_null());
@@ -88,13 +80,7 @@ fn null_options_uses_defaults() {
         let mut len: usize = 0;
         let mut err: *mut i8 = ptr::null_mut();
 
-        let rc = html2pdf_convert(
-            html.as_ptr(),
-            ptr::null(),
-            &mut buf,
-            &mut len,
-            &mut err,
-        );
+        let rc = html2pdf_convert(html.as_ptr(), ptr::null(), &mut buf, &mut len, &mut err);
 
         assert_eq!(rc, 0);
         html2pdf_buf_free(buf, len);
