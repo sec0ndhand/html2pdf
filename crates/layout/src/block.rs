@@ -100,8 +100,11 @@ fn layout_block_children(
             let border = &styles.box_model.border_width;
 
             // Scale to fit available width if necessary.
-            let max_content_w =
-                available_width - margin.horizontal() - padding.horizontal() - border.horizontal();
+            let max_content_w = (available_width
+                - margin.horizontal()
+                - padding.horizontal()
+                - border.horizontal())
+            .max(0.0);
             let display_w = intrinsic_w.min(max_content_w);
             let scale = if intrinsic_w > 0.0 {
                 display_w / intrinsic_w

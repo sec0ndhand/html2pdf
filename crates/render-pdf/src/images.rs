@@ -56,8 +56,8 @@ pub fn load_from_src(src: &str, base_path: Option<&Path>) -> Result<LoadedImage,
 
 fn decode_data_uri(uri: &str) -> Result<Vec<u8>, String> {
     let rest = uri.strip_prefix("data:").ok_or("not a data URI")?;
-    let (_meta, encoded) = rest.split_once(',').ok_or("invalid data URI: no comma")?;
-    if _meta.ends_with(";base64") {
+    let (meta, encoded) = rest.split_once(',').ok_or("invalid data URI: no comma")?;
+    if meta.ends_with(";base64") {
         use base64::Engine;
         base64::engine::general_purpose::STANDARD
             .decode(encoded)

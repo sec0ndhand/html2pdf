@@ -70,6 +70,9 @@ pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8
             match tag.as_str() {
                 "img" => {
                     if let Some(src) = attributes.get("src") {
+                        if image_store.get(src).is_some() {
+                            continue;
+                        }
                         match render_pdf::load_from_src(src, options.base_path.as_deref()) {
                             Ok(loaded) => {
                                 image_dims.push((id, loaded.width, loaded.height));

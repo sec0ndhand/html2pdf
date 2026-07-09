@@ -184,6 +184,9 @@ pub unsafe extern "C" fn html2pdf_merge(
         for i in 0..count {
             let ptr = unsafe { *pdfs.add(i) };
             let len = unsafe { *lens.add(i) };
+            if ptr.is_null() {
+                return 1;
+            }
             let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
             docs.push(slice.to_vec());
         }
