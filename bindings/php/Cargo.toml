@@ -1,0 +1,13 @@
+[package]
+name = "html2pdf-php"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[lib]
+crate-type = ["cdylib"]
+name = "html2pdf"
+
+[dependencies]
+pdf2html = { path = "../.." }
+ext-php-rs = "0.13"
