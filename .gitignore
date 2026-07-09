@@ -3,3 +3,10 @@
 *.swo
 .DS_Store
 .superpowers
+
+# Python (bindings/python)
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/

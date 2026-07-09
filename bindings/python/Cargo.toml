@@ -1,0 +1,13 @@
+[package]
+name = "html2pdf-python"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[lib]
+name = "html2pdf"
+crate-type = ["cdylib"]
+
+[dependencies]
+pdf2html = { path = "../.." }
+pyo3 = { version = "0.24", features = ["extension-module"] }

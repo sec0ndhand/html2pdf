@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*", "cli", "bindings/c-ffi"]
+members = ["crates/*", "cli", "bindings/c-ffi", "bindings/python"]
 resolver = "2"
 
 [package]
