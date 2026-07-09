@@ -19,3 +19,8 @@ bindings/node/index.d.ts
 
 # Java (bindings/java) — compiled classes, downloaded JUnit jar
 bindings/java/target/
+
+# Kotlin (bindings/kotlin) — Gradle build output/cache
+bindings/kotlin/build/
+bindings/kotlin/.gradle/
+bindings/kotlin/.kotlin/
