@@ -1,0 +1,18 @@
+[package]
+name = "html2pdf-node"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pdf2html = { path = "../.." }
+napi = { version = "2", features = ["async"] }
+napi-derive = "2"
+
+[build-dependencies]
+# napi-build >= 2.1.4 bumps its declared MSRV past this workspace's 1.75
+# floor; pin to the last release that still declares rust-version 1.65.
+napi-build = "=2.1.3"
