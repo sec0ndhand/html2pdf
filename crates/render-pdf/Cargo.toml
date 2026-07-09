@@ -9,3 +9,4 @@ pdf2html-layout = { path = "../layout" }
 pdf2html-text = { path = "../text" }
 krilla = "0.7"
 thiserror = "2"
+base64 = "0.22"

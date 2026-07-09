@@ -13,6 +13,9 @@ pub struct ConvertOptions {
     /// Additional directories to search for `.ttf`/`.otf` font files, in
     /// addition to the platform's standard system font directories.
     pub font_dirs: Vec<std::path::PathBuf>,
+    /// Base directory used to resolve relative image paths (e.g. `<img
+    /// src="...">`) referenced by the HTML document being converted.
+    pub base_path: Option<std::path::PathBuf>,
 }
 
 /// Errors that can occur while converting HTML to PDF.

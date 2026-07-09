@@ -2016,6 +2016,7 @@ dependencies = [
 name = "pdf2html-render-pdf"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "krilla",
  "pdf2html-core",
  "pdf2html-layout",
