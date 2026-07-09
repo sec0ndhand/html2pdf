@@ -80,8 +80,9 @@ pub unsafe extern "C" fn html2pdf_convert(
 
         match pdf2html::convert_html_to_pdf(&html_str, options) {
             Ok(pdf_bytes) => {
-                let len = pdf_bytes.len();
-                let buf = pdf_bytes.leak().as_mut_ptr();
+                let boxed = pdf_bytes.into_boxed_slice();
+                let len = boxed.len();
+                let buf = Box::into_raw(boxed) as *mut u8;
                 unsafe {
                     *out_buf = buf;
                     *out_len = len;
