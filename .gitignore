@@ -16,3 +16,6 @@ bindings/node/node_modules/
 bindings/node/*.node
 bindings/node/index.js
 bindings/node/index.d.ts
+
+# Java (bindings/java) — compiled classes, downloaded JUnit jar
+bindings/java/target/
