@@ -159,8 +159,23 @@ pub fn parse_html(html: &str) -> Result<ParsedHtml, HtmlParseError> {
     })
 }
 
+/// Escape characters that are special in XML text content and in
+/// double-quoted attribute values (`"` only matters for attributes, but
+/// escaping it in text content is harmless).
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// Serialize an rcdom subtree rooted at an `<svg>` element back to an SVG
 /// XML string, suitable for parsing by usvg / resvg.
+///
+/// html5ever decodes HTML entities during parsing, so attribute values and
+/// text content here are the *decoded* strings (e.g. `&amp;` becomes `&`).
+/// They must be re-escaped when writing them back out, or the resulting
+/// markup is not valid XML and usvg will fail to parse it.
 fn serialize_svg_subtree(handle: &markup5ever_rcdom::Handle) -> String {
     use markup5ever_rcdom::NodeData;
 
@@ -174,7 +189,7 @@ fn serialize_svg_subtree(handle: &markup5ever_rcdom::Handle) -> String {
                 result.push(' ');
                 result.push_str(&attr.name.local);
                 result.push_str("=\"");
-                result.push_str(&attr.value);
+                result.push_str(&xml_escape(&attr.value));
                 result.push('"');
             }
             // Ensure the root <svg> element has an xmlns attribute.
@@ -198,7 +213,7 @@ fn serialize_svg_subtree(handle: &markup5ever_rcdom::Handle) -> String {
             }
         }
         NodeData::Text { contents } => {
-            result.push_str(&contents.borrow());
+            result.push_str(&xml_escape(&contents.borrow()));
         }
         _ => {}
     }
@@ -266,5 +281,35 @@ mod tests {
             }
             other => panic!("expected element node, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn svg_markup_escapes_text_and_attribute_content() {
+        let html = r#"<svg><text data-label="Fish &amp; &quot;Chips&quot;">Fish &amp; Chips &lt;3</text></svg>"#;
+        let parsed = parse_html(html).expect("parse should succeed");
+        let svg_id = find_element(&parsed.dom, "svg").expect("should find <svg> element");
+
+        let markup = match &parsed.dom.node(svg_id).kind {
+            DomNodeKind::Element { attributes, .. } => attributes
+                .get("__svg_markup")
+                .cloned()
+                .expect("svg element should have __svg_markup attribute"),
+            other => panic!("expected element node, got {other:?}"),
+        };
+
+        // Raw '&' from decoded entities must be re-escaped so the markup is
+        // valid XML, both in text content and in attribute values.
+        assert!(
+            markup.contains("Fish &amp; Chips &lt;3"),
+            "text content should be XML-escaped, got: {markup}"
+        );
+        assert!(
+            markup.contains("data-label=\"Fish &amp; &quot;Chips&quot;\""),
+            "attribute value should be XML-escaped, got: {markup}"
+        );
+        assert!(
+            !markup.contains("Fish & Chips <3"),
+            "must not contain raw '&'/'<'"
+        );
     }
 }
