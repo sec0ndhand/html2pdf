@@ -298,13 +298,52 @@ fn paint_background_and_border(
 ) {
     let background = styles.color.background_color;
     if background.a > 0.0 {
-        if let Some(rect) = px_rect_to_pt(
-            lb.border_rect.x + x_offset_px,
-            lb.border_rect.y - y_offset_px,
-            lb.border_rect.width,
-            lb.border_rect.height,
-        ) {
-            fill_rect(surface, rect, background);
+        let (tl, tr, br, bl) =
+            resolve_border_radii(styles, lb.border_rect.width, lb.border_rect.height);
+        let has_radius = tl > 0.0 || tr > 0.0 || br > 0.0 || bl > 0.0;
+
+        let bx = (lb.border_rect.x + x_offset_px) * PX_TO_PT;
+        let by = (lb.border_rect.y - y_offset_px) * PX_TO_PT;
+        let bw = lb.border_rect.width * PX_TO_PT;
+        let bh = lb.border_rect.height * PX_TO_PT;
+
+        let path = if has_radius {
+            if lb.border_rect.width <= 0.0 || lb.border_rect.height <= 0.0 {
+                None
+            } else {
+                rounded_rect_path(
+                    bx,
+                    by,
+                    bw,
+                    bh,
+                    tl * PX_TO_PT,
+                    tr * PX_TO_PT,
+                    br * PX_TO_PT,
+                    bl * PX_TO_PT,
+                )
+            }
+        } else {
+            px_rect_to_pt(
+                lb.border_rect.x + x_offset_px,
+                lb.border_rect.y - y_offset_px,
+                lb.border_rect.width,
+                lb.border_rect.height,
+            )
+            .and_then(|rect| {
+                let mut builder = PathBuilder::new();
+                builder.push_rect(rect);
+                builder.finish()
+            })
+        };
+
+        if let Some(path) = path {
+            surface.set_fill(Some(Fill {
+                paint: rgb::Color::new(background.r, background.g, background.b).into(),
+                opacity: NormalizedF32::new(background.a.clamp(0.0, 1.0))
+                    .unwrap_or(NormalizedF32::ONE),
+                rule: Default::default(),
+            }));
+            surface.draw_path(&path);
         }
     }
 
@@ -349,6 +388,114 @@ fn paint_background_and_border(
         bw.right,
         padding_rect.height,
     );
+}
+
+/// Resolve the four `border-radius` corners (top-left, top-right,
+/// bottom-right, bottom-left) to PDF-space px values, clamped so that
+/// opposite radii never overlap (mirroring the CSS spec's clamping rule via a
+/// simple per-corner cap at half of the box's shorter side).
+fn resolve_border_radii(
+    styles: &ComputedStyles,
+    box_width: f32,
+    box_height: f32,
+) -> (f32, f32, f32, f32) {
+    let basis = box_width.min(box_height);
+    let max_r = basis / 2.0;
+
+    let tl = styles
+        .border_radius
+        .top_left
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+    let tr = styles
+        .border_radius
+        .top_right
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+    let br = styles
+        .border_radius
+        .bottom_right
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+    let bl = styles
+        .border_radius
+        .bottom_left
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+
+    (tl, tr, br, bl)
+}
+
+/// Build a rounded-rectangle path (in PDF points) with independently
+/// specified corner radii, approximating each quarter-circle arc with a
+/// single cubic Bézier curve (the standard `k ≈ 0.5523` constant).
+#[allow(clippy::too_many_arguments)]
+fn rounded_rect_path(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    tl: f32,
+    tr: f32,
+    br: f32,
+    bl: f32,
+) -> Option<krilla::geom::Path> {
+    const K: f32 = 0.552_284_8;
+
+    let mut pb = PathBuilder::new();
+    pb.move_to(x + tl, y);
+
+    // Top edge → top-right corner.
+    pb.line_to(x + w - tr, y);
+    if tr > 0.0 {
+        pb.cubic_to(
+            x + w - tr * (1.0 - K),
+            y,
+            x + w,
+            y + tr * (1.0 - K),
+            x + w,
+            y + tr,
+        );
+    }
+
+    // Right edge → bottom-right corner.
+    pb.line_to(x + w, y + h - br);
+    if br > 0.0 {
+        pb.cubic_to(
+            x + w,
+            y + h - br * (1.0 - K),
+            x + w - br * (1.0 - K),
+            y + h,
+            x + w - br,
+            y + h,
+        );
+    }
+
+    // Bottom edge → bottom-left corner.
+    pb.line_to(x + bl, y + h);
+    if bl > 0.0 {
+        pb.cubic_to(
+            x + bl * (1.0 - K),
+            y + h,
+            x,
+            y + h - bl * (1.0 - K),
+            x,
+            y + h - bl,
+        );
+    }
+
+    // Left edge → top-left corner.
+    pb.line_to(x, y + tl);
+    if tl > 0.0 {
+        pb.cubic_to(x, y + tl * (1.0 - K), x + tl * (1.0 - K), y, x + tl, y);
+    }
+
+    pb.close();
+    pb.finish()
 }
 
 /// Paint a single border edge as a filled rectangle, unless its style is
