@@ -24,3 +24,26 @@ bindings/java/target/
 bindings/kotlin/build/
 bindings/kotlin/.gradle/
 bindings/kotlin/.kotlin/
+
+# Ruby (bindings/ruby) — rake-compiler/rb_sys staging output
+bindings/ruby/pkg/
+bindings/ruby/tmp/
+bindings/ruby/lib/html2pdf/*.so
+bindings/ruby/lib/html2pdf/*.bundle
+
+# .NET (bindings/dotnet) — MSBuild output
+bindings/dotnet/bin/
+bindings/dotnet/obj/
+
+# Swift (bindings/swift) — SwiftPM build output and generated xcframework
+bindings/swift/.build/
+bindings/swift/Html2PdfFFI.xcframework/
+
+# Defensive: maturin can emit a local target/ when built outside the
+# workspace root (bindings/python is normally covered by /target above)
+bindings/python/target/
+
+# Generic build byproducts that may appear under any binding directory
+node_modules/
+*.whl
+*.gem
