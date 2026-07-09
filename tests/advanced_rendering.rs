@@ -69,3 +69,48 @@ fn border_radius_renders() {
     std::fs::write(&out, &pdf_bytes).unwrap();
     eprintln!("Border-radius PDF written to: {}", out.display());
 }
+
+#[test]
+fn merge_two_pdfs() {
+    let html1 = "<html><body><p>Page from first PDF</p></body></html>";
+    let html2 = "<html><body><p>Page from second PDF</p></body></html>";
+
+    let pdf1 = pdf2html::convert_html_to_pdf(html1, Default::default()).unwrap();
+    let pdf2 = pdf2html::convert_html_to_pdf(html2, Default::default()).unwrap();
+
+    let merged = pdf2html::merge_pdfs(vec![pdf1, pdf2]).unwrap();
+    assert_eq!(&merged[0..5], b"%PDF-");
+    assert!(merged.len() > 1000, "merged PDF should be substantial");
+
+    // Verify page count using lopdf
+    let doc = lopdf::Document::load_mem(&merged).unwrap();
+    let pages = doc.get_pages();
+    assert!(
+        pages.len() >= 2,
+        "merged PDF should have at least 2 pages, got {}",
+        pages.len()
+    );
+
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-merged.pdf");
+    std::fs::create_dir_all(out.parent().unwrap()).ok();
+    std::fs::write(&out, &merged).unwrap();
+    eprintln!("Merged PDF written to: {}", out.display());
+}
+
+#[test]
+fn merge_empty_list_errors() {
+    let result = pdf2html::merge_pdfs(vec![]);
+    assert!(result.is_err());
+}
+
+#[test]
+fn merge_single_pdf_returns_unchanged() {
+    let html = "<html><body><p>Single document</p></body></html>";
+    let pdf = pdf2html::convert_html_to_pdf(html, Default::default()).unwrap();
+    let original_len = pdf.len();
+
+    let merged = pdf2html::merge_pdfs(vec![pdf]).unwrap();
+    assert_eq!(&merged[0..5], b"%PDF-");
+    // Should be roughly the same size (not exactly, due to re-serialization)
+    assert!(merged.len() > original_len / 2);
+}

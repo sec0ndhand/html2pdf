@@ -31,6 +31,8 @@ pub enum ConvertError {
     Render(#[from] render_pdf::RenderError),
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("PDF merge error: {0}")]
+    MergeError(String),
 }
 
 /// Convert an HTML document (with any embedded `<style>` stylesheets) into a
@@ -119,6 +121,124 @@ pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8
     // 5. Render to PDF.
     let pdf_bytes = render_pdf::render_to_pdf(&doc, &fonts, &image_store)?;
     Ok(pdf_bytes)
+}
+
+/// Merge multiple PDF documents (given as raw bytes) into a single PDF,
+/// concatenating their pages in order.
+///
+/// Returns an error if `documents` is empty. If exactly one document is
+/// given, it is returned unchanged.
+pub fn merge_pdfs(documents: Vec<Vec<u8>>) -> Result<Vec<u8>, ConvertError> {
+    if documents.is_empty() {
+        return Err(ConvertError::MergeError("no documents to merge".into()));
+    }
+    if documents.len() == 1 {
+        return Ok(documents.into_iter().next().unwrap());
+    }
+
+    // Collect all pages (renumbered so IDs don't collide across documents)
+    // and all other objects, keyed by their (possibly renumbered) object ID.
+    let mut max_id = 1u32;
+    let mut documents_pages: std::collections::BTreeMap<lopdf::ObjectId, lopdf::Object> =
+        std::collections::BTreeMap::new();
+    let mut documents_objects: std::collections::BTreeMap<lopdf::ObjectId, lopdf::Object> =
+        std::collections::BTreeMap::new();
+
+    for (i, bytes) in documents.iter().enumerate() {
+        let mut doc = lopdf::Document::load_mem(bytes)
+            .map_err(|e| ConvertError::MergeError(format!("failed to parse PDF {i}: {e}")))?;
+
+        doc.renumber_objects_with(max_id);
+        max_id = doc.max_id + 1;
+
+        for object_id in doc.get_pages().into_values() {
+            if let Ok(object) = doc.get_object(object_id) {
+                documents_pages.insert(object_id, object.clone());
+            }
+        }
+
+        documents_objects.extend(doc.objects);
+    }
+
+    let mut merged = lopdf::Document::with_version("1.5");
+
+    // "Catalog" and "Pages" are mandatory root objects; every input document
+    // has its own copy, so pick the first of each and merge the rest of the
+    // objects straight through.
+    let mut catalog_object: Option<(lopdf::ObjectId, lopdf::Object)> = None;
+    let mut pages_object: Option<(lopdf::ObjectId, lopdf::Object)> = None;
+
+    for (object_id, object) in documents_objects {
+        match object.type_name().unwrap_or(b"") {
+            b"Catalog" => {
+                let id = catalog_object.as_ref().map_or(object_id, |(id, _)| *id);
+                catalog_object = Some((id, object));
+            }
+            b"Pages" => {
+                if let Ok(dictionary) = object.as_dict() {
+                    let mut dictionary = dictionary.clone();
+                    if let Some((_, ref old_object)) = pages_object {
+                        if let Ok(old_dictionary) = old_object.as_dict() {
+                            dictionary.extend(old_dictionary);
+                        }
+                    }
+                    let id = pages_object.as_ref().map_or(object_id, |(id, _)| *id);
+                    pages_object = Some((id, lopdf::Object::Dictionary(dictionary)));
+                }
+            }
+            // "Page" objects are collected separately above; skip outlines,
+            // which we don't attempt to merge.
+            b"Page" | b"Outlines" | b"Outline" => {}
+            _ => {
+                merged.objects.insert(object_id, object);
+            }
+        }
+    }
+
+    let (pages_id, pages_object) = pages_object
+        .ok_or_else(|| ConvertError::MergeError("no Pages root found in input documents".into()))?;
+    let (catalog_id, catalog_object) = catalog_object
+        .ok_or_else(|| ConvertError::MergeError("no Catalog root found in input documents".into()))?;
+
+    // Re-parent every page under the merged "Pages" object.
+    for (object_id, object) in &documents_pages {
+        if let Ok(dict) = object.as_dict() {
+            let mut dict = dict.clone();
+            dict.set("Parent", pages_id);
+            merged.objects.insert(*object_id, lopdf::Object::Dictionary(dict));
+        }
+    }
+
+    if let Ok(dict) = pages_object.as_dict() {
+        let mut dict = dict.clone();
+        dict.set("Count", documents_pages.len() as i64);
+        dict.set(
+            "Kids",
+            documents_pages
+                .keys()
+                .map(|&id| lopdf::Object::Reference(id))
+                .collect::<Vec<_>>(),
+        );
+        merged.objects.insert(pages_id, lopdf::Object::Dictionary(dict));
+    }
+
+    if let Ok(dict) = catalog_object.as_dict() {
+        let mut dict = dict.clone();
+        dict.set("Pages", pages_id);
+        dict.remove(b"Outlines");
+        merged.objects.insert(catalog_id, lopdf::Object::Dictionary(dict));
+    }
+
+    merged.trailer.set("Root", catalog_id);
+    merged.max_id = merged.objects.len() as u32;
+    merged.renumber_objects();
+
+    let mut output = Vec::new();
+    merged
+        .save_to(&mut output)
+        .map_err(|e| ConvertError::MergeError(format!("failed to write merged PDF: {e}")))?;
+
+    Ok(output)
 }
 
 fn load_fonts_from_dir(fonts: &mut text::FontContext, dir: &Path) {
