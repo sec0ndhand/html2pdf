@@ -383,7 +383,9 @@ fn apply_ua_defaults(tag: &str, styles: &mut ComputedStyles) {
     styles.display = match tag {
         "html" | "body" | "div" | "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol"
         | "li" | "section" | "article" | "header" | "footer" | "main" | "nav" | "table"
-        | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th" | "caption" => style::Display::Block,
+        | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th" | "caption" | "img" | "svg" => {
+            style::Display::Block
+        }
         "span" | "a" | "strong" | "em" | "b" | "i" | "u" | "code" => style::Display::Inline,
         "head" | "script" | "style" | "meta" | "link" | "title" => style::Display::None,
         _ => style::Display::Block,
@@ -810,9 +812,7 @@ mod tests {
     fn border_radius_longhands_parse() {
         let mut resolver = StyleResolver::new();
         resolver
-            .add_stylesheet(
-                "div { border-top-left-radius: 5px; border-bottom-right-radius: 50%; }",
-            )
+            .add_stylesheet("div { border-top-left-radius: 5px; border-bottom-right-radius: 50%; }")
             .unwrap();
         let parsed = parse_html("<div>test</div>").unwrap();
         let doc = resolver.resolve(&parsed).unwrap();

@@ -14,6 +14,7 @@ fn do_convert(html: &str, options: Option<ConvertOptions>) -> Result<Vec<u8>> {
             .into_iter()
             .map(Into::into)
             .collect(),
+        ..Default::default()
     };
 
     pdf2html::convert_html_to_pdf(html, opts).map_err(|e| Error::from_reason(e.to_string()))

@@ -77,11 +77,20 @@ pub fn parse_html(html: &str) -> Result<ParsedHtml, HtmlParseError> {
             NodeData::Document => Some(DomNodeKind::Document),
             NodeData::Element { name, attrs, .. } => {
                 let tag = name.local.to_string();
-                let attributes = attrs
+                let mut attributes = attrs
                     .borrow()
                     .iter()
                     .map(|attr| (attr.name.local.to_string(), attr.value.to_string()))
                     .collect::<HashMap<String, String>>();
+
+                // For <svg> elements, serialize the entire subtree to an
+                // SVG XML string and store it as a synthetic attribute.
+                // Children will not be recursed into.
+                if tag == "svg" {
+                    let markup = serialize_svg_subtree(handle);
+                    attributes.insert("__svg_markup".to_string(), markup);
+                }
+
                 Some(DomNodeKind::Element { tag, attributes })
             }
             NodeData::Text { contents } => Some(DomNodeKind::Text {
@@ -95,6 +104,10 @@ pub fn parse_html(html: &str) -> Result<ParsedHtml, HtmlParseError> {
         let is_style_element = matches!(
             &kind,
             Some(DomNodeKind::Element { tag, .. }) if tag == "style"
+        );
+        let is_svg_element = matches!(
+            &kind,
+            Some(DomNodeKind::Element { tag, .. }) if tag == "svg"
         );
 
         let current_id = kind.map(|kind| {
@@ -119,6 +132,12 @@ pub fn parse_html(html: &str) -> Result<ParsedHtml, HtmlParseError> {
             stylesheets.push(css);
         }
 
+        // For <svg> elements, skip recursing into children — they are
+        // captured in the __svg_markup attribute.
+        if is_svg_element {
+            return current_id;
+        }
+
         let effective_parent = current_id.or(parent);
         for child in handle.children.borrow().iter() {
             if let Some(child_id) = walk(child, effective_parent, nodes, stylesheets) {
@@ -138,6 +157,52 @@ pub fn parse_html(html: &str) -> Result<ParsedHtml, HtmlParseError> {
         dom: DomDocument { nodes, root },
         stylesheets,
     })
+}
+
+/// Serialize an rcdom subtree rooted at an `<svg>` element back to an SVG
+/// XML string, suitable for parsing by usvg / resvg.
+fn serialize_svg_subtree(handle: &markup5ever_rcdom::Handle) -> String {
+    use markup5ever_rcdom::NodeData;
+
+    let mut result = String::new();
+    match &handle.data {
+        NodeData::Element { name, attrs, .. } => {
+            let tag: &str = &name.local;
+            result.push('<');
+            result.push_str(tag);
+            for attr in attrs.borrow().iter() {
+                result.push(' ');
+                result.push_str(&attr.name.local);
+                result.push_str("=\"");
+                result.push_str(&attr.value);
+                result.push('"');
+            }
+            // Ensure the root <svg> element has an xmlns attribute.
+            if tag == "svg" {
+                let has_xmlns = attrs.borrow().iter().any(|a| &*a.name.local == "xmlns");
+                if !has_xmlns {
+                    result.push_str(" xmlns=\"http://www.w3.org/2000/svg\"");
+                }
+            }
+            let children = handle.children.borrow();
+            if children.is_empty() {
+                result.push_str("/>");
+            } else {
+                result.push('>');
+                for child in children.iter() {
+                    result.push_str(&serialize_svg_subtree(child));
+                }
+                result.push_str("</");
+                result.push_str(tag);
+                result.push('>');
+            }
+        }
+        NodeData::Text { contents } => {
+            result.push_str(&contents.borrow());
+        }
+        _ => {}
+    }
+    result
 }
 
 #[cfg(test)]

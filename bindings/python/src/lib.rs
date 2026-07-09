@@ -7,6 +7,7 @@ fn convert(py: Python<'_>, html: &str, font_dirs: Vec<String>) -> PyResult<Py<Py
     let html = html.to_string();
     let options = pdf2html::ConvertOptions {
         font_dirs: font_dirs.into_iter().map(Into::into).collect(),
+        ..Default::default()
     };
 
     let pdf_bytes = py

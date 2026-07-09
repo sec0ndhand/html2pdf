@@ -19,6 +19,7 @@ pub fn html2pdf_convert(html: &str, font_dirs: Option<Vec<String>>) -> PhpResult
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            ..Default::default()
         };
         pdf2html::convert_html_to_pdf(html, options)
     }));
@@ -48,7 +49,10 @@ mod tests {
 
     #[test]
     fn converts_simple_html_to_pdf() {
-        let options = pdf2html::ConvertOptions { font_dirs: vec![] };
+        let options = pdf2html::ConvertOptions {
+            font_dirs: vec![],
+            ..Default::default()
+        };
         let pdf = pdf2html::convert_html_to_pdf(
             "<html><body><p>Hello from PHP</p></body></html>",
             options,
@@ -66,6 +70,7 @@ mod tests {
     fn accepts_font_dirs_option() {
         let options = pdf2html::ConvertOptions {
             font_dirs: vec!["/nonexistent".into()],
+            ..Default::default()
         };
         let pdf = pdf2html::convert_html_to_pdf("<html><body>test</body></html>", options).unwrap();
         assert_eq!(&pdf[0..5], b"%PDF-");

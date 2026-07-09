@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use krilla::color::rgb;
-use krilla::geom::{PathBuilder, Point, Rect as KRect};
+use krilla::geom::{PathBuilder, Point, Rect as KRect, Size as KSize, Transform as KTransform};
+use krilla::image::Image as KrillaImage;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::Fill;
@@ -20,6 +21,7 @@ use pdf2html_layout::tree::{LayoutBox, LayoutBoxId, LayoutTree};
 use pdf2html_text::{FontContext, FontId};
 
 use crate::error::RenderError;
+use crate::images::{ImageFormat, ImageStore};
 
 /// CSS pixels are defined as 96 per inch; PDF points are 72 per inch.
 const PX_TO_PT: f32 = 0.75;
@@ -30,7 +32,11 @@ const A4_HEIGHT_PT: f32 = 841.89;
 
 /// Lay out `doc` and paint the resulting layout tree across as many A4 pages
 /// as needed, returning PDF bytes.
-pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, RenderError> {
+pub fn render_to_pdf(
+    doc: &Document,
+    fonts: &FontContext,
+    images: &ImageStore,
+) -> Result<Vec<u8>, RenderError> {
     let pm = doc.page_margins;
     let full_width_px = A4_WIDTH_PT / PX_TO_PT;
     let full_height_px = A4_HEIGHT_PT / PX_TO_PT;
@@ -62,6 +68,7 @@ pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, Ren
                 layout.root,
                 fonts,
                 &mut font_cache,
+                images,
                 y_offset_px,
                 clip_bottom,
                 pm.left,
@@ -91,6 +98,7 @@ pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, Ren
                             thead_id,
                             fonts,
                             &mut font_cache,
+                            images,
                             thead_paint_offset,
                             full_height_px,
                             pm.left,
@@ -228,6 +236,7 @@ fn paint_box(
     box_id: LayoutBoxId,
     fonts: &FontContext,
     font_cache: &mut HashMap<FontId, Font>,
+    images: &ImageStore,
     y_offset_px: f32,
     clip_bottom_px: f32,
     x_offset_px: f32,
@@ -270,6 +279,26 @@ fn paint_box(
         }
     }
 
+    // Draw images and SVGs for replaced elements.
+    if let NodeKind::Element { tag, attributes, .. } = &doc.node(lb.node_id).kind {
+        let image_key = match tag.as_str() {
+            "img" => attributes.get("src").cloned(),
+            "svg" => Some(format!("__svg_{}", lb.node_id.0)),
+            _ => None,
+        };
+
+        if let Some(key) = image_key {
+            if let Some(loaded) = images.get(&key) {
+                let x_pt = (lb.content_rect.x + x_offset_px) * PX_TO_PT;
+                let y_pt = (lb.content_rect.y - y_offset_px) * PX_TO_PT;
+                let w_pt = lb.content_rect.width * PX_TO_PT;
+                let h_pt = lb.content_rect.height * PX_TO_PT;
+
+                draw_loaded_image(surface, loaded, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+    }
+
     for &child_id in &lb.children {
         paint_box(
             surface,
@@ -278,6 +307,7 @@ fn paint_box(
             child_id,
             fonts,
             font_cache,
+            images,
             y_offset_px,
             clip_bottom_px,
             x_offset_px,
@@ -583,6 +613,117 @@ fn get_or_load_font(
     Ok(font)
 }
 
+/// Draw a loaded image (raster or SVG) at the given position and size in PDF
+/// points. SVGs are rasterized via resvg first.
+fn draw_loaded_image(
+    surface: &mut Surface<'_>,
+    loaded: &crate::images::LoadedImage,
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) {
+    match loaded.format {
+        ImageFormat::Svg => {
+            draw_svg_image(surface, &loaded.data, x_pt, y_pt, w_pt, h_pt);
+        }
+        ImageFormat::Png => {
+            if let Ok(image) = KrillaImage::from_png(loaded.data.clone().into(), false) {
+                draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+        ImageFormat::Jpeg => {
+            if let Ok(image) = KrillaImage::from_jpeg(loaded.data.clone().into(), false) {
+                draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+        ImageFormat::WebP => {
+            if let Ok(image) = KrillaImage::from_webp(loaded.data.clone().into(), false) {
+                draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+    }
+}
+
+/// Draw a krilla `Image` on the surface at the given position and size (in
+/// PDF points). A push_transform positions the image, then draw_image renders
+/// it.
+fn draw_krilla_image(
+    surface: &mut Surface<'_>,
+    image: KrillaImage,
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) {
+    if let Some(size) = KSize::from_wh(w_pt, h_pt) {
+        let transform = KTransform::from_translate(x_pt, y_pt);
+        surface.push_transform(&transform);
+        surface.draw_image(image, size);
+        surface.pop();
+    }
+}
+
+/// Rasterize an SVG string via resvg/tiny-skia and draw it as a PNG image.
+fn draw_svg_image(
+    surface: &mut Surface<'_>,
+    svg_data: &[u8],
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) {
+    let svg_str = match std::str::from_utf8(svg_data) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+
+    let opt = resvg::usvg::Options::default();
+    let tree = match resvg::usvg::Tree::from_str(svg_str, &opt) {
+        Ok(t) => t,
+        Err(_) => return,
+    };
+
+    let svg_size = tree.size();
+    let pixel_w = svg_size.width().ceil() as u32;
+    let pixel_h = svg_size.height().ceil() as u32;
+    if pixel_w == 0 || pixel_h == 0 {
+        return;
+    }
+
+    let mut pixmap = match tiny_skia::Pixmap::new(pixel_w, pixel_h) {
+        Some(p) => p,
+        None => return,
+    };
+
+    resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
+
+    let rgba_data = pixmap.data().to_vec();
+    // Premultiplied alpha from tiny-skia needs to be un-premultiplied for
+    // krilla's from_rgba8 which expects straight alpha.
+    let unpremultiplied = unpremultiply_rgba(&rgba_data);
+    let image = KrillaImage::from_rgba8(unpremultiplied, pixel_w, pixel_h);
+    draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+}
+
+/// Convert premultiplied-alpha RGBA pixels to straight-alpha RGBA.
+fn unpremultiply_rgba(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    for chunk in data.chunks_exact(4) {
+        let (r, g, b, a) = (chunk[0], chunk[1], chunk[2], chunk[3]);
+        if a == 0 {
+            out.extend_from_slice(&[0, 0, 0, 0]);
+        } else {
+            let af = a as f32 / 255.0;
+            out.push((r as f32 / af).round().min(255.0) as u8);
+            out.push((g as f32 / af).round().min(255.0) as u8);
+            out.push((b as f32 / af).round().min(255.0) as u8);
+            out.push(a);
+        }
+    }
+    out
+}
+
 /// Fill an already-converted (PDF pt) rectangle with a solid color.
 fn fill_rect(surface: &mut Surface<'_>, rect: KRect, color: Color) {
     let mut builder = PathBuilder::new();
@@ -660,7 +801,7 @@ mod tests {
     #[test]
     fn renders_valid_pdf() {
         let (doc, fonts) = setup();
-        let bytes = render_to_pdf(&doc, &fonts).expect("rendering should succeed");
+        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new()).expect("rendering should succeed");
 
         assert!(
             bytes.len() > 100,
@@ -675,7 +816,7 @@ mod tests {
     #[test]
     fn renders_nonempty_with_text() {
         let (doc, fonts) = setup();
-        let bytes = render_to_pdf(&doc, &fonts).expect("rendering should succeed");
+        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new()).expect("rendering should succeed");
 
         assert!(
             bytes.len() > 1000,

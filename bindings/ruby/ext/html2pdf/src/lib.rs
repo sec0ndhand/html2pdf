@@ -23,6 +23,7 @@ fn convert(ruby: &Ruby, args: &[Value]) -> Result<RString, Error> {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            ..Default::default()
         };
         pdf2html::convert_html_to_pdf(&html, options)
     }));

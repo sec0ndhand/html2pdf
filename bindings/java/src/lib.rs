@@ -33,7 +33,10 @@ pub extern "system" fn Java_com_html2pdf_Html2Pdf_nativeConvert(
             dirs.push(dir.into());
         }
 
-        let options = pdf2html::ConvertOptions { font_dirs: dirs };
+        let options = pdf2html::ConvertOptions {
+            font_dirs: dirs,
+            ..Default::default()
+        };
         pdf2html::convert_html_to_pdf(&html_str, options).map_err(|e| e.to_string())
     }));
 

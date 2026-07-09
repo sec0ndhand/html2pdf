@@ -36,6 +36,9 @@ pub enum ConvertError {
 /// Convert an HTML document (with any embedded `<style>` stylesheets) into a
 /// rendered PDF document, returning the raw PDF bytes.
 pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8>, ConvertError> {
+    use core::node::{NodeId, NodeKind};
+    use core::style::Dimension;
+
     // 1. Parse HTML.
     let parsed = parse_html::parse_html(html)?;
 
@@ -43,7 +46,7 @@ pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8
     // stylesheets found on `parsed` (from <style> blocks), so no additional
     // stylesheets need to be registered here.
     let resolver = css::StyleResolver::new();
-    let doc = resolver.resolve(&parsed)?;
+    let mut doc = resolver.resolve(&parsed)?;
 
     // 3. Load fonts from specified directories, plus platform system font
     // directories.
@@ -55,8 +58,66 @@ pub fn convert_html_to_pdf(html: &str, options: ConvertOptions) -> Result<Vec<u8
         load_fonts_from_dir(&mut fonts, Path::new(dir));
     }
 
-    // 4. Render to PDF.
-    let pdf_bytes = render_pdf::render_to_pdf(&doc, &fonts)?;
+    // 4. Load images and set intrinsic dimensions on <img>/<svg> elements.
+    let mut image_store = render_pdf::ImageStore::new();
+    let mut image_dims: Vec<(NodeId, f32, f32)> = Vec::new();
+
+    for i in 0..doc.node_count() {
+        let id = NodeId(i);
+        if let NodeKind::Element { tag, attributes, .. } = &doc.node(id).kind {
+            match tag.as_str() {
+                "img" => {
+                    if let Some(src) = attributes.get("src") {
+                        match render_pdf::load_from_src(src, options.base_path.as_deref()) {
+                            Ok(loaded) => {
+                                image_dims.push((id, loaded.width, loaded.height));
+                                image_store.insert(src.clone(), loaded);
+                            }
+                            Err(_) => {
+                                // If the image cannot be loaded, skip it silently.
+                            }
+                        }
+                    }
+                }
+                "svg" => {
+                    if let Some(markup) = attributes.get("__svg_markup") {
+                        let loaded = render_pdf::LoadedImage {
+                            data: markup.as_bytes().to_vec(),
+                            format: render_pdf::ImageFormat::Svg,
+                            width: attributes
+                                .get("width")
+                                .and_then(|w| w.trim_end_matches("px").parse().ok())
+                                .unwrap_or(300.0),
+                            height: attributes
+                                .get("height")
+                                .and_then(|h| h.trim_end_matches("px").parse().ok())
+                                .unwrap_or(150.0),
+                        };
+                        image_dims.push((id, loaded.width, loaded.height));
+                        image_store.insert(format!("__svg_{}", i), loaded);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Set intrinsic dimensions as explicit Px sizes so the layout engine
+    // uses them for replaced-element sizing.
+    for (id, w, h) in image_dims {
+        let node = doc.node_mut(id);
+        if let Some(styles) = node.kind.styles_mut() {
+            if matches!(styles.size.width, Dimension::Auto) {
+                styles.size.width = Dimension::Px(w);
+            }
+            if matches!(styles.size.height, Dimension::Auto) {
+                styles.size.height = Dimension::Px(h);
+            }
+        }
+    }
+
+    // 5. Render to PDF.
+    let pdf_bytes = render_pdf::render_to_pdf(&doc, &fonts, &image_store)?;
     Ok(pdf_bytes)
 }
 
