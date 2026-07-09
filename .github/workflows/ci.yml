@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      # html2pdf-python, html2pdf-php, and html2pdf-ruby require external SDKs
+      # (maturin/PyO3 linking, the PHP SDK, and Ruby 3.1+ headers) that aren't
+      # available in this basic build/test job. They are built and verified
+      # in release.yml using the proper per-language toolchains instead.
+      - name: Clippy
+        run: |
+          cargo clippy --workspace \
+            --exclude html2pdf-python \
+            --exclude html2pdf-php \
+            --exclude html2pdf-ruby \
+            -- -D warnings
+
+      - name: Test
+        run: |
+          cargo test --workspace \
+            --exclude html2pdf-python \
+            --exclude html2pdf-php \
+            --exclude html2pdf-ruby

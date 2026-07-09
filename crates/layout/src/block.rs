@@ -19,8 +19,16 @@ pub fn layout_document(
     let mut tree = LayoutTree::new();
     let root_node = doc.root();
 
-    let (child_ids, inner_height) =
-        layout_block_children(doc, root_node, 0.0, 0.0, available_width, &mut tree, fonts, page_content_height);
+    let (child_ids, inner_height) = layout_block_children(
+        doc,
+        root_node,
+        0.0,
+        0.0,
+        available_width,
+        &mut tree,
+        fonts,
+        page_content_height,
+    );
 
     let root_box = LayoutBox {
         node_id: root_node,
@@ -40,6 +48,7 @@ pub fn layout_document(
 /// `available_width`. Returns the ids of the created child boxes and the
 /// total content height consumed (not including any trailing margin that
 /// would collapse through to an ancestor).
+#[allow(clippy::too_many_arguments)]
 fn layout_block_children(
     doc: &Document,
     parent_node: NodeId,
@@ -81,8 +90,16 @@ fn layout_block_children(
             let cells = get_row_cells(doc, child_node_id);
             let num_cols = cells.len().max(1);
             let col_widths: Vec<f32> = vec![available_width / num_cols as f32; num_cols];
-            let (cell_ids, row_height) =
-                layout_table_row_collapsed(doc, child_node_id, content_x, row_y, &col_widths, tree, fonts, false);
+            let (cell_ids, row_height) = layout_table_row_collapsed(
+                doc,
+                child_node_id,
+                content_x,
+                row_y,
+                &col_widths,
+                tree,
+                fonts,
+                false,
+            );
 
             let row_box = LayoutBox {
                 node_id: child_node_id,
@@ -127,7 +144,16 @@ fn layout_block_children(
         let content_y = padding_y + padding.top;
 
         let (grandchild_ids, inner_height) = if is_table {
-            layout_table(doc, child_node_id, content_box_x, content_y, content_width, tree, fonts, page_content_height)
+            layout_table(
+                doc,
+                child_node_id,
+                content_box_x,
+                content_y,
+                content_width,
+                tree,
+                fonts,
+                page_content_height,
+            )
         } else {
             layout_block_children(
                 doc,
@@ -180,18 +206,15 @@ fn layout_block_children(
         prev_margin_bottom = margin.bottom;
     }
 
-    let has_inline_content = doc
-        .children(parent_node)
-        .iter()
-        .any(|&id| {
-            let node = doc.node(id);
-            matches!(node.kind, NodeKind::Text { .. })
-                || node
-                    .kind
-                    .styles()
-                    .map(|s| s.display == Display::Inline || s.display == Display::InlineBlock)
-                    .unwrap_or(false)
-        });
+    let has_inline_content = doc.children(parent_node).iter().any(|&id| {
+        let node = doc.node(id);
+        matches!(node.kind, NodeKind::Text { .. })
+            || node
+                .kind
+                .styles()
+                .map(|s| s.display == Display::Inline || s.display == Display::InlineBlock)
+                .unwrap_or(false)
+    });
 
     let inner_total_height = if child_ids.is_empty() && has_inline_content {
         let inline_result =
@@ -207,6 +230,7 @@ fn layout_block_children(
 /// Lay out a `<table>` element: scan all rows to compute content-proportional
 /// column widths, then lay out each section (thead/tbody/tfoot) and its rows
 /// using those widths. Returns the section layout box ids and total height.
+#[allow(clippy::too_many_arguments)]
 fn layout_table(
     doc: &Document,
     table_node: NodeId,
@@ -251,9 +275,25 @@ fn layout_table(
         match tag {
             "tr" => {
                 let collapse_top = !is_first_row;
-                cursor_y = avoid_page_break(cursor_y, doc, child_id, &col_widths, fonts, collapse_top, thead_height, page_content_height);
+                cursor_y = avoid_page_break(
+                    cursor_y,
+                    doc,
+                    child_id,
+                    &col_widths,
+                    fonts,
+                    collapse_top,
+                    thead_height,
+                    page_content_height,
+                );
                 let (cell_ids, row_height) = layout_table_row_collapsed(
-                    doc, child_id, table_x, cursor_y, &col_widths, tree, fonts, collapse_top,
+                    doc,
+                    child_id,
+                    table_x,
+                    cursor_y,
+                    &col_widths,
+                    tree,
+                    fonts,
+                    collapse_top,
                 );
                 let row_box = LayoutBox {
                     node_id: child_id,
@@ -278,10 +318,26 @@ fn layout_table(
                     }
                     let collapse_top = !is_first_row;
                     if !is_thead {
-                        cursor_y = avoid_page_break(cursor_y, doc, sc_child, &col_widths, fonts, collapse_top, thead_height, page_content_height);
+                        cursor_y = avoid_page_break(
+                            cursor_y,
+                            doc,
+                            sc_child,
+                            &col_widths,
+                            fonts,
+                            collapse_top,
+                            thead_height,
+                            page_content_height,
+                        );
                     }
                     let (cell_ids, row_height) = layout_table_row_collapsed(
-                        doc, sc_child, table_x, cursor_y, &col_widths, tree, fonts, collapse_top,
+                        doc,
+                        sc_child,
+                        table_x,
+                        cursor_y,
+                        &col_widths,
+                        tree,
+                        fonts,
+                        collapse_top,
                     );
                     let row_box = LayoutBox {
                         node_id: sc_child,
@@ -301,8 +357,18 @@ fn layout_table(
                 }
                 let section_box = LayoutBox {
                     node_id: child_id,
-                    content_rect: Rect::new(table_x, section_start, available_width, section_height),
-                    padding_rect: Rect::new(table_x, section_start, available_width, section_height),
+                    content_rect: Rect::new(
+                        table_x,
+                        section_start,
+                        available_width,
+                        section_height,
+                    ),
+                    padding_rect: Rect::new(
+                        table_x,
+                        section_start,
+                        available_width,
+                        section_height,
+                    ),
                     border_rect: Rect::new(table_x, section_start, available_width, section_height),
                     margin_rect: Rect::new(table_x, section_start, available_width, section_height),
                     children: row_ids,
@@ -319,8 +385,8 @@ fn layout_table(
 fn collect_table_rows(doc: &Document, table_node: NodeId) -> Vec<NodeId> {
     let mut rows = Vec::new();
     for &child_id in doc.children(table_node) {
-        match &doc.node(child_id).kind {
-            NodeKind::Element { tag, .. } => match tag.as_str() {
+        if let NodeKind::Element { tag, .. } = &doc.node(child_id).kind {
+            match tag.as_str() {
                 "tr" => rows.push(child_id),
                 "thead" | "tbody" | "tfoot" => {
                     for &gc in doc.children(child_id) {
@@ -331,8 +397,7 @@ fn collect_table_rows(doc: &Document, table_node: NodeId) -> Vec<NodeId> {
                     }
                 }
                 _ => {}
-            },
-            _ => {}
+            }
         }
     }
     rows
@@ -487,6 +552,7 @@ fn measure_row_height(
     max_height
 }
 
+#[allow(clippy::too_many_arguments)]
 fn avoid_page_break(
     cursor_y: f32,
     doc: &Document,
@@ -514,6 +580,7 @@ fn avoid_page_break(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn layout_table_row_collapsed(
     doc: &Document,
     row_node: NodeId,
@@ -561,7 +628,14 @@ fn layout_table_row_collapsed(
             layout_inline_content(doc, cell_node_id, cell_content_width, 0.0, fonts).total_height
         } else {
             let (_, h) = layout_block_children(
-                doc, cell_node_id, 0.0, 0.0, cell_content_width, tree, fonts, None,
+                doc,
+                cell_node_id,
+                0.0,
+                0.0,
+                cell_content_width,
+                tree,
+                fonts,
+                None,
             );
             h
         };
@@ -609,8 +683,12 @@ fn layout_table_row_collapsed(
         let uniform_border_height = max_visible_height + top_overlap;
         let uniform_padding_height = uniform_border_height - border.vertical();
 
-        let content_rect =
-            Rect::new(cell_content_x, cell_content_y, cell_content_width, content_height);
+        let content_rect = Rect::new(
+            cell_content_x,
+            cell_content_y,
+            cell_content_width,
+            content_height,
+        );
         let padding_rect = Rect::new(
             cell_padding_x,
             cell_padding_y,
@@ -758,8 +836,7 @@ mod tests {
 
     #[test]
     fn two_blocks_stack_vertically() {
-        let doc =
-            make_doc_with_two_blocks(50.0, Sides::default(), 50.0, Sides::default());
+        let doc = make_doc_with_two_blocks(50.0, Sides::default(), 50.0, Sides::default());
         let tree = layout_document(&doc, 800.0, &FontContext::new(), None);
 
         let root = tree.get(tree.root);

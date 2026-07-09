@@ -74,11 +74,14 @@ pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, Ren
                     let thead_height = thead.border_rect.height;
                     let table_top_page = ((thead_y + pm.top) / content_height_px) as usize;
                     let table_bottom_y = find_table_bottom(doc, &layout, thead_id);
-                    let table_bottom_page = ((table_bottom_y + pm.top) / content_height_px) as usize;
+                    let table_bottom_page =
+                        ((table_bottom_y + pm.top) / content_height_px) as usize;
 
                     if page_idx > table_top_page && page_idx <= table_bottom_page {
                         let thead_paint_offset = thead_y - pm.top;
-                        if let Some(rect) = px_rect_to_pt(0.0, 0.0, full_width_px, thead_height + pm.top) {
+                        if let Some(rect) =
+                            px_rect_to_pt(0.0, 0.0, full_width_px, thead_height + pm.top)
+                        {
                             fill_rect(&mut surface, rect, Color::WHITE);
                         }
                         paint_box(
@@ -96,7 +99,15 @@ pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, Ren
                 }
             }
 
-            paint_page_number(&mut surface, page_idx + 1, num_pages, full_width_px, full_height_px, fonts, &mut font_cache)?;
+            paint_page_number(
+                &mut surface,
+                page_idx + 1,
+                num_pages,
+                full_width_px,
+                full_height_px,
+                fonts,
+                &mut font_cache,
+            )?;
 
             surface.finish();
         }
@@ -142,7 +153,11 @@ fn find_table_bottom(doc: &Document, layout: &LayoutTree, thead_id: LayoutBoxId)
     thead.border_rect.y + thead.border_rect.height
 }
 
-fn find_box_bottom_for_node(layout: &LayoutTree, box_id: LayoutBoxId, node_id: NodeId) -> Option<f32> {
+fn find_box_bottom_for_node(
+    layout: &LayoutTree,
+    box_id: LayoutBoxId,
+    node_id: NodeId,
+) -> Option<f32> {
     let lb = layout.get(box_id);
     if lb.node_id == node_id {
         return Some(lb.border_rect.y + lb.border_rect.height);
@@ -205,6 +220,7 @@ fn paint_page_number(
 /// document coordinate space so that only the current page's slice is visible.
 /// `clip_bottom_px` is the page-coordinate y below which content is not painted
 /// (typically `full_height - bottom_margin`).
+#[allow(clippy::too_many_arguments)]
 fn paint_box(
     surface: &mut Surface<'_>,
     doc: &Document,
@@ -229,28 +245,43 @@ fn paint_box(
     if let Some(styles) = node.kind.styles() {
         paint_background_and_border(surface, lb, styles, y_offset_px, x_offset_px);
 
-        let has_inline_content = doc
-            .children(lb.node_id)
-            .iter()
-            .any(|&id| {
-                let n = doc.node(id);
-                matches!(n.kind, NodeKind::Text { .. })
-                    || n.kind
-                        .styles()
-                        .map(|s| {
-                            s.display == pdf2html_core::style::Display::Inline
-                                || s.display == pdf2html_core::style::Display::InlineBlock
-                        })
-                        .unwrap_or(false)
-            });
+        let has_inline_content = doc.children(lb.node_id).iter().any(|&id| {
+            let n = doc.node(id);
+            matches!(n.kind, NodeKind::Text { .. })
+                || n.kind
+                    .styles()
+                    .map(|s| {
+                        s.display == pdf2html_core::style::Display::Inline
+                            || s.display == pdf2html_core::style::Display::InlineBlock
+                    })
+                    .unwrap_or(false)
+        });
 
         if lb.children.is_empty() && has_inline_content {
-            paint_text(surface, doc, lb, fonts, font_cache, y_offset_px, x_offset_px)?;
+            paint_text(
+                surface,
+                doc,
+                lb,
+                fonts,
+                font_cache,
+                y_offset_px,
+                x_offset_px,
+            )?;
         }
     }
 
     for &child_id in &lb.children {
-        paint_box(surface, doc, layout, child_id, fonts, font_cache, y_offset_px, clip_bottom_px, x_offset_px)?;
+        paint_box(
+            surface,
+            doc,
+            layout,
+            child_id,
+            fonts,
+            font_cache,
+            y_offset_px,
+            clip_bottom_px,
+            x_offset_px,
+        )?;
     }
 
     Ok(())
@@ -258,7 +289,13 @@ fn paint_box(
 
 /// Paint the background color (over the border box) and any visible border
 /// edges for a layout box.
-fn paint_background_and_border(surface: &mut Surface<'_>, lb: &LayoutBox, styles: &ComputedStyles, y_offset_px: f32, x_offset_px: f32) {
+fn paint_background_and_border(
+    surface: &mut Surface<'_>,
+    lb: &LayoutBox,
+    styles: &ComputedStyles,
+    y_offset_px: f32,
+    x_offset_px: f32,
+) {
     let background = styles.color.background_color;
     if background.a > 0.0 {
         if let Some(rect) = px_rect_to_pt(
@@ -478,7 +515,10 @@ mod tests {
         let (doc, fonts) = setup();
         let bytes = render_to_pdf(&doc, &fonts).expect("rendering should succeed");
 
-        assert!(bytes.len() > 100, "PDF output should be more than 100 bytes");
+        assert!(
+            bytes.len() > 100,
+            "PDF output should be more than 100 bytes"
+        );
         assert!(
             bytes.starts_with(b"%PDF-"),
             "PDF output should start with the %PDF- header"

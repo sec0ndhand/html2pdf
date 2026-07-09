@@ -1,0 +1,9 @@
+namespace html2pdf {
+    [Throws=Html2PdfError]
+    sequence<u8> convert(string html, sequence<string> font_dirs);
+};
+
+[Error]
+enum Html2PdfError {
+    "ConversionFailed",
+};

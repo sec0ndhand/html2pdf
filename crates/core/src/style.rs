@@ -36,9 +36,24 @@ pub struct Color {
 }
 
 impl Color {
-    pub const BLACK: Self = Self { r: 0, g: 0, b: 0, a: 1.0 };
-    pub const WHITE: Self = Self { r: 255, g: 255, b: 255, a: 1.0 };
-    pub const TRANSPARENT: Self = Self { r: 0, g: 0, b: 0, a: 0.0 };
+    pub const BLACK: Self = Self {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 1.0,
+    };
+    pub const WHITE: Self = Self {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 1.0,
+    };
+    pub const TRANSPARENT: Self = Self {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 0.0,
+    };
 
     pub fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b, a: 1.0 }
@@ -177,9 +192,33 @@ mod tests {
 
     #[test]
     fn color_constants() {
-        assert_eq!(Color::BLACK, Color { r: 0, g: 0, b: 0, a: 1.0 });
-        assert_eq!(Color::WHITE, Color { r: 255, g: 255, b: 255, a: 1.0 });
-        assert_eq!(Color::TRANSPARENT, Color { r: 0, g: 0, b: 0, a: 0.0 });
+        assert_eq!(
+            Color::BLACK,
+            Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 1.0
+            }
+        );
+        assert_eq!(
+            Color::WHITE,
+            Color {
+                r: 255,
+                g: 255,
+                b: 255,
+                a: 1.0
+            }
+        );
+        assert_eq!(
+            Color::TRANSPARENT,
+            Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0.0
+            }
+        );
     }
 
     #[test]

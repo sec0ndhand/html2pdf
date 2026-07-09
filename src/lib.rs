@@ -8,19 +8,11 @@ pub use pdf2html_text as text;
 use std::path::Path;
 
 /// Options controlling an HTML→PDF conversion.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ConvertOptions {
     /// Additional directories to search for `.ttf`/`.otf` font files, in
     /// addition to the platform's standard system font directories.
     pub font_dirs: Vec<std::path::PathBuf>,
-}
-
-impl Default for ConvertOptions {
-    fn default() -> Self {
-        Self {
-            font_dirs: Vec::new(),
-        }
-    }
 }
 
 /// Errors that can occur while converting HTML to PDF.

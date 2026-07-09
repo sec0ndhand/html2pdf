@@ -1,0 +1,281 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Phase 1: Build C FFI shared library + CLI for all platforms
+  build-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            cross: true
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+          - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install cross
+        if: matrix.cross
+        run: cargo install cross --git https://github.com/cross-rs/cross
+
+      - name: Build C FFI
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cross build -p html2pdf-c-ffi --release --target ${{ matrix.target }}
+          else
+            cargo build -p html2pdf-c-ffi --release --target ${{ matrix.target }}
+          fi
+        shell: bash
+
+      - name: Build CLI
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cross build -p pdf2html-cli --release --target ${{ matrix.target }}
+          else
+            cargo build -p pdf2html-cli --release --target ${{ matrix.target }}
+          fi
+        shell: bash
+
+      - name: Generate C header
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          cargo install cbindgen
+          cbindgen --crate html2pdf-c-ffi --output html2pdf.h
+
+      - name: Package artifacts (unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p staging
+          cp target/${{ matrix.target }}/release/libhtml2pdf_c_ffi.* staging/ 2>/dev/null || true
+          cp target/${{ matrix.target }}/release/pdf2html-cli staging/ 2>/dev/null || true
+          cp html2pdf.h staging/ 2>/dev/null || true
+          tar czf html2pdf-${{ matrix.target }}.tar.gz -C staging .
+        shell: bash
+
+      - name: Package artifacts (windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir staging
+          copy target\${{ matrix.target }}\release\html2pdf_c_ffi.dll staging\ 2>nul
+          copy target\${{ matrix.target }}\release\html2pdf_c_ffi.dll.lib staging\ 2>nul
+          copy target\${{ matrix.target }}\release\pdf2html-cli.exe staging\ 2>nul
+          7z a html2pdf-${{ matrix.target }}.zip staging\*
+        shell: cmd
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: html2pdf-${{ matrix.target }}.*
+          if-no-files-found: error
+
+  # Phase 2a: Python wheels
+  build-python:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64
+          - os: ubuntu-latest
+            target: aarch64
+          - os: macos-15-intel
+            target: x86_64
+          - os: macos-14
+            target: aarch64
+          - os: windows-latest
+            target: x64
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: bindings/python
+          target: ${{ matrix.target }}
+          args: --release --out dist
+          manylinux: auto
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-${{ matrix.os }}-${{ matrix.target }}
+          path: bindings/python/dist/*.whl
+          if-no-files-found: error
+
+  # Phase 2b: Node.js native addons
+  build-node:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            cross: true
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: node-${{ matrix.target }}
+
+      - name: Install dependencies
+        working-directory: bindings/node
+        run: npm install
+
+      - name: Build
+        working-directory: bindings/node
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            npx napi build --platform --release --target ${{ matrix.target }} --use-napi-cross
+          else
+            npx napi build --platform --release --target ${{ matrix.target }}
+          fi
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ matrix.target }}
+          path: bindings/node/*.node
+          if-no-files-found: error
+
+  # Phase 2c: Java JNI
+  build-java:
+    needs: build-native
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            cross: true
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+          - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: java-${{ matrix.target }}
+
+      - name: Install cross
+        if: matrix.cross
+        run: cargo install cross --git https://github.com/cross-rs/cross
+
+      - name: Build JNI library
+        run: |
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cross build -p html2pdf-java --release --target ${{ matrix.target }}
+          else
+            cargo build -p html2pdf-java --release --target ${{ matrix.target }}
+          fi
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: java-${{ matrix.target }}
+          path: |
+            target/${{ matrix.target }}/release/*html2pdf_java*
+            bindings/java/java/**/*.java
+          if-no-files-found: error
+
+  # Phase 2d: Ruby gems
+  build-ruby:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - x86_64-linux
+          - aarch64-linux
+          - x86_64-darwin
+          - arm64-darwin
+          - x64-mingw-ucrt
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: oxidize-rb/actions/cross-gem@v1
+        with:
+          platform: ${{ matrix.platform }}
+          ruby-versions: "3.1,3.2,3.3"
+          working-directory: bindings/ruby
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruby-${{ matrix.platform }}
+          path: bindings/ruby/pkg/*.gem
+          if-no-files-found: error
+
+  # Phase 3: Create GitHub Release with all artifacts
+  release:
+    needs: [build-native, build-python, build-node, build-java, build-ruby]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List artifacts
+        run: find artifacts -type f | head -50
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/**/*
+          generate_release_notes: true
