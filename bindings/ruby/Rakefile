@@ -1,0 +1,13 @@
+require "rake/testtask"
+require "rb_sys/extensiontask"
+
+RbSys::ExtensionTask.new("html2pdf") do |ext|
+  ext.lib_dir = "lib/html2pdf"
+end
+
+Rake::TestTask.new do |t|
+  t.libs << "test"
+  t.test_files = FileList["test/test_*.rb"]
+end
+
+task default: %i[compile test]
