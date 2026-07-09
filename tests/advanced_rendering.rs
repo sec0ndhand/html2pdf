@@ -114,3 +114,87 @@ fn merge_single_pdf_returns_unchanged() {
     // Should be roughly the same size (not exactly, due to re-serialization)
     assert!(merged.len() > original_len / 2);
 }
+
+#[test]
+fn comprehensive_three_feature_test() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+
+    // --- Part 1: border-radius HTML → PDF ---
+    let border_radius_html = r#"<html><head><style>
+        body { margin: 40px; }
+        .card {
+            border-radius: 15px;
+            background-color: #3498db;
+            color: white;
+            padding: 30px;
+            margin-bottom: 20px;
+        }
+        .circle {
+            border-radius: 50%;
+            background-color: #e74c3c;
+            width: 80px;
+            height: 80px;
+            margin-bottom: 20px;
+        }
+        .mixed {
+            border-top-left-radius: 30px;
+            border-bottom-right-radius: 30px;
+            background-color: #2ecc71;
+            padding: 20px;
+            border: 3px solid #27ae60;
+        }
+    </style></head><body>
+        <div class="card">Rounded card with uniform 15px radius</div>
+        <div class="circle"></div>
+        <div class="mixed">Asymmetric corners with border</div>
+    </body></html>"#;
+
+    let page1_pdf = pdf2html::convert_html_to_pdf(border_radius_html, Default::default()).unwrap();
+    assert_eq!(&page1_pdf[0..5], b"%PDF-");
+
+    // --- Part 2: merge with fixture PDF ---
+    let fixture_pdf = std::fs::read(fixtures.join("sample.pdf")).unwrap();
+    let merged = pdf2html::merge_pdfs(vec![page1_pdf, fixture_pdf]).unwrap();
+
+    let merged_doc = lopdf::Document::load_mem(&merged).unwrap();
+    let page_count = merged_doc.get_pages().len();
+    assert!(page_count >= 2, "merged should have >= 2 pages, got {}", page_count);
+
+    // --- Part 3: SVG + image HTML → PDF ---
+    // 1x1 red PNG as data URI
+    let data_uri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+    let svg_html = format!(r##"<html><body>
+        <svg width="200" height="150" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="150" fill="#ecf0f1"/>
+            <circle cx="100" cy="75" r="50" fill="#9b59b6"/>
+            <text x="100" y="80" text-anchor="middle" fill="white" font-size="14">SVG</text>
+        </svg>
+        <img src="logo.png" />
+        <img src="{data_uri}" />
+    </body></html>"##);
+
+    let svg_options = pdf2html::ConvertOptions {
+        base_path: Some(fixtures.clone()),
+        ..Default::default()
+    };
+    let page3_pdf = pdf2html::convert_html_to_pdf(&svg_html, svg_options).unwrap();
+    assert_eq!(&page3_pdf[0..5], b"%PDF-");
+
+    // --- Final merge: all three ---
+    let final_pdf = pdf2html::merge_pdfs(vec![merged, page3_pdf]).unwrap();
+    assert_eq!(&final_pdf[0..5], b"%PDF-");
+
+    let final_doc = lopdf::Document::load_mem(&final_pdf).unwrap();
+    let final_pages = final_doc.get_pages().len();
+    assert!(final_pages >= 3, "final should have >= 3 pages, got {}", final_pages);
+
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-comprehensive.pdf");
+    std::fs::create_dir_all(out.parent().unwrap()).ok();
+    std::fs::write(&out, &final_pdf).unwrap();
+    eprintln!(
+        "Comprehensive PDF: {} pages, {} bytes → {}",
+        final_pages,
+        final_pdf.len(),
+        out.display()
+    );
+}
