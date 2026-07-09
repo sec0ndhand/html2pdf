@@ -36,3 +36,24 @@ def test_convert_with_font_dirs():
 def test_convert_non_string_raises():
     with pytest.raises(TypeError):
         html2pdf.convert(123)
+
+
+def test_convert_with_base_path():
+    pdf = html2pdf.convert(
+        "<html><body><p>test</p></body></html>",
+        base_path=".",
+    )
+    assert pdf[:5] == b"%PDF-"
+
+
+def test_merge_pdfs():
+    pdf_a = html2pdf.convert("<html><body><p>Doc A</p></body></html>")
+    pdf_b = html2pdf.convert("<html><body><p>Doc B</p></body></html>")
+    merged = html2pdf.merge_pdfs([pdf_a, pdf_b])
+    assert isinstance(merged, bytes)
+    assert merged[:5] == b"%PDF-"
+
+
+def test_merge_pdfs_empty_raises():
+    with pytest.raises(RuntimeError):
+        html2pdf.merge_pdfs([])

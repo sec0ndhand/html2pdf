@@ -18,3 +18,7 @@ pdf2html-parse-html = { path = "crates/parse-html" }
 pdf2html-render-pdf = { path = "crates/render-pdf" }
 pdf2html-text = { path = "crates/text" }
 thiserror = "2"
+lopdf = "0.43"
+
+[dev-dependencies]
+lopdf = "0.43"

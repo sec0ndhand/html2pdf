@@ -39,3 +39,39 @@ func TestConvertWithStyles(t *testing.T) {
 		t.Fatal("Not a valid PDF")
 	}
 }
+
+func TestConvertWithBasePath(t *testing.T) {
+	pdf, err := Convert("<html><body>test</body></html>", WithBasePath("."))
+	if err != nil {
+		t.Fatalf("Convert failed: %v", err)
+	}
+	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatal("Not a valid PDF")
+	}
+}
+
+func TestMergePdfs(t *testing.T) {
+	pdfA, err := Convert("<html><body><p>Doc A</p></body></html>")
+	if err != nil {
+		t.Fatalf("Convert failed: %v", err)
+	}
+	pdfB, err := Convert("<html><body><p>Doc B</p></body></html>")
+	if err != nil {
+		t.Fatalf("Convert failed: %v", err)
+	}
+
+	merged, err := MergePdfs([][]byte{pdfA, pdfB})
+	if err != nil {
+		t.Fatalf("MergePdfs failed: %v", err)
+	}
+	if !bytes.HasPrefix(merged, []byte("%PDF-")) {
+		t.Fatal("Not a valid PDF")
+	}
+}
+
+func TestMergePdfsEmptyErrors(t *testing.T) {
+	_, err := MergePdfs(nil)
+	if err == nil {
+		t.Fatal("expected an error when merging zero documents")
+	}
+}

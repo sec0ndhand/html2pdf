@@ -13,6 +13,7 @@ namespace Html2Pdf
     public class ConvertOptions
     {
         public List<string> FontDirs { get; set; } = new();
+        public string? BasePath { get; set; }
     }
 
     public static class Html2PdfConverter
@@ -26,12 +27,24 @@ namespace Html2Pdf
         private static extern void html2pdf_options_add_font_dir(IntPtr opts, byte[] path);
 
         [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern void html2pdf_options_set_base_path(IntPtr opts, byte[] path);
+
+        [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
         private static extern void html2pdf_options_free(IntPtr opts);
 
         [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
         private static extern int html2pdf_convert(
             byte[] html,
             IntPtr opts,
+            out IntPtr outBuf,
+            out nuint outLen,
+            out IntPtr outErr);
+
+        [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int html2pdf_merge(
+            IntPtr[] pdfs,
+            nuint[] lens,
+            nuint count,
             out IntPtr outBuf,
             out nuint outLen,
             out IntPtr outErr);
@@ -64,6 +77,12 @@ namespace Html2Pdf
                         var dirBytes = Encoding.UTF8.GetBytes(dir + '\0');
                         html2pdf_options_add_font_dir(opts, dirBytes);
                     }
+
+                    if (options.BasePath != null)
+                    {
+                        var basePathBytes = Encoding.UTF8.GetBytes(options.BasePath + '\0');
+                        html2pdf_options_set_base_path(opts, basePathBytes);
+                    }
                 }
 
                 var htmlBytes = Encoding.UTF8.GetBytes(html + '\0');
@@ -89,6 +108,54 @@ namespace Html2Pdf
             finally
             {
                 html2pdf_options_free(opts);
+            }
+        }
+
+        /// <summary>
+        /// Merges multiple PDF documents (given as raw bytes) into a single PDF,
+        /// concatenating their pages in order. Throws <see cref="Html2PdfException"/>
+        /// on failure (e.g. if <paramref name="documents"/> is empty).
+        /// </summary>
+        public static byte[] MergePdfs(byte[][] documents)
+        {
+            var handles = new GCHandle[documents.Length];
+            var pdfPtrs = new IntPtr[documents.Length];
+            var lens = new nuint[documents.Length];
+
+            try
+            {
+                for (var i = 0; i < documents.Length; i++)
+                {
+                    handles[i] = GCHandle.Alloc(documents[i], GCHandleType.Pinned);
+                    pdfPtrs[i] = handles[i].AddrOfPinnedObject();
+                    lens[i] = (nuint)documents[i].Length;
+                }
+
+                var rc = html2pdf_merge(pdfPtrs, lens, (nuint)documents.Length, out var buf, out var len, out var err);
+
+                if (rc != 0)
+                {
+                    var msg = err != IntPtr.Zero
+                        ? Marshal.PtrToStringUTF8(err) ?? "Unknown error"
+                        : "Merge failed";
+                    if (err != IntPtr.Zero) html2pdf_err_free(err);
+                    throw new Html2PdfException(msg);
+                }
+
+                var result = new byte[(int)len];
+                if (len > 0)
+                {
+                    Marshal.Copy(buf, result, 0, (int)len);
+                }
+                html2pdf_buf_free(buf, len);
+                return result;
+            }
+            finally
+            {
+                foreach (var handle in handles)
+                {
+                    if (handle.IsAllocated) handle.Free();
+                }
             }
         }
     }

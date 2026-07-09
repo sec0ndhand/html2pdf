@@ -135,6 +135,25 @@ pub struct BorderProps {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct BorderRadiusProps {
+    pub top_left: Dimension,
+    pub top_right: Dimension,
+    pub bottom_right: Dimension,
+    pub bottom_left: Dimension,
+}
+
+impl Default for BorderRadiusProps {
+    fn default() -> Self {
+        Self {
+            top_left: Dimension::Px(0.0),
+            top_right: Dimension::Px(0.0),
+            bottom_right: Dimension::Px(0.0),
+            bottom_left: Dimension::Px(0.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct ColorProps {
     pub background_color: Color,
 }
@@ -174,6 +193,7 @@ pub struct ComputedStyles {
     pub typography: TypographyProps,
     pub color: ColorProps,
     pub border: BorderProps,
+    pub border_radius: BorderRadiusProps,
 }
 
 #[cfg(test)]

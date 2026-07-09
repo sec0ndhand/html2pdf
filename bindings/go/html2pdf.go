@@ -17,6 +17,7 @@ type Option func(*options)
 
 type options struct {
 	fontDirs []string
+	basePath string
 }
 
 // WithFontDir adds a directory to search for fonts referenced by the HTML/CSS
@@ -27,13 +28,23 @@ func WithFontDir(dir string) Option {
 	}
 }
 
+// WithBasePath sets the base directory used to resolve relative image paths
+// (e.g. <img src="...">) referenced by the HTML document being converted.
+func WithBasePath(path string) Option {
+	return func(o *options) {
+		o.basePath = path
+	}
+}
+
 var (
-	fnOptionsNew    func() uintptr
-	fnOptionsAddDir func(uintptr, string)
-	fnOptionsFree   func(uintptr)
-	fnConvert       func(string, uintptr, *uintptr, *uintptr, *uintptr) int32
-	fnBufFree       func(uintptr, uintptr)
-	fnErrFree       func(uintptr)
+	fnOptionsNew     func() uintptr
+	fnOptionsAddDir  func(uintptr, string)
+	fnOptionsSetBase func(uintptr, string)
+	fnOptionsFree    func(uintptr)
+	fnConvert        func(string, uintptr, *uintptr, *uintptr, *uintptr) int32
+	fnMerge          func(*uintptr, *uintptr, uintptr, *uintptr, *uintptr, *uintptr) int32
+	fnBufFree        func(uintptr, uintptr)
+	fnErrFree        func(uintptr)
 )
 
 func init() {
@@ -68,8 +79,10 @@ func init() {
 
 	purego.RegisterLibFunc(&fnOptionsNew, lib, "html2pdf_options_new")
 	purego.RegisterLibFunc(&fnOptionsAddDir, lib, "html2pdf_options_add_font_dir")
+	purego.RegisterLibFunc(&fnOptionsSetBase, lib, "html2pdf_options_set_base_path")
 	purego.RegisterLibFunc(&fnOptionsFree, lib, "html2pdf_options_free")
 	purego.RegisterLibFunc(&fnConvert, lib, "html2pdf_convert")
+	purego.RegisterLibFunc(&fnMerge, lib, "html2pdf_merge")
 	purego.RegisterLibFunc(&fnBufFree, lib, "html2pdf_buf_free")
 	purego.RegisterLibFunc(&fnErrFree, lib, "html2pdf_err_free")
 }
@@ -106,6 +119,10 @@ func Convert(html string, opts ...Option) ([]byte, error) {
 		fnOptionsAddDir(optsPtr, dir)
 	}
 
+	if o.basePath != "" {
+		fnOptionsSetBase(optsPtr, o.basePath)
+	}
+
 	var bufPtr, lenPtr, errPtr uintptr
 	rc := fnConvert(html, optsPtr, &bufPtr, &lenPtr, &errPtr)
 
@@ -116,6 +133,55 @@ func Convert(html string, opts ...Option) ([]byte, error) {
 			return nil, fmt.Errorf("html2pdf: %s", msg)
 		}
 		return nil, fmt.Errorf("html2pdf: conversion failed (code %d)", rc)
+	}
+
+	length := int(lenPtr)
+	var result []byte
+	if length > 0 {
+		result = make([]byte, length)
+		copy(result, unsafe.Slice((*byte)(unsafe.Pointer(bufPtr)), length))
+	}
+	fnBufFree(bufPtr, lenPtr)
+
+	return result, nil
+}
+
+// MergePdfs merges multiple PDF documents (given as raw bytes) into a single
+// PDF, concatenating their pages in order. Returns an error if documents is
+// empty.
+func MergePdfs(documents [][]byte) ([]byte, error) {
+	count := len(documents)
+	pdfPtrs := make([]uintptr, count)
+	lens := make([]uintptr, count)
+
+	// Keep the byte slices alive (and thus their backing arrays unmoved)
+	// until after the call into the native library returns.
+	pinned := make([][]byte, count)
+	for i, doc := range documents {
+		pinned[i] = doc
+		lens[i] = uintptr(len(doc))
+		if len(doc) > 0 {
+			pdfPtrs[i] = uintptr(unsafe.Pointer(&doc[0]))
+		}
+	}
+
+	var pdfsArgPtr, lensArgPtr *uintptr
+	if count > 0 {
+		pdfsArgPtr = &pdfPtrs[0]
+		lensArgPtr = &lens[0]
+	}
+
+	var bufPtr, lenPtr, errPtr uintptr
+	rc := fnMerge(pdfsArgPtr, lensArgPtr, uintptr(count), &bufPtr, &lenPtr, &errPtr)
+	runtime.KeepAlive(pinned)
+
+	if rc != 0 {
+		if errPtr != 0 {
+			msg := goString(errPtr)
+			fnErrFree(errPtr)
+			return nil, fmt.Errorf("html2pdf: %s", msg)
+		}
+		return nil, fmt.Errorf("html2pdf: merge failed (code %d)", rc)
 	}
 
 	length := int(lenPtr)

@@ -29,5 +29,22 @@ namespace Html2Pdf.Tests
             var pdf = Html2PdfConverter.Convert("<html><body>test</body></html>", opts);
             Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
         }
+
+        [Fact]
+        public void ConvertWithBasePath()
+        {
+            var opts = new ConvertOptions { BasePath = "." };
+            var pdf = Html2PdfConverter.Convert("<html><body>test</body></html>", opts);
+            Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
+        }
+
+        [Fact]
+        public void MergePdfs()
+        {
+            var pdfA = Html2PdfConverter.Convert("<html><body><p>Doc A</p></body></html>");
+            var pdfB = Html2PdfConverter.Convert("<html><body><p>Doc B</p></body></html>");
+            var merged = Html2PdfConverter.MergePdfs(new[] { pdfA, pdfB });
+            Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(merged, 0, 5));
+        }
     }
 }

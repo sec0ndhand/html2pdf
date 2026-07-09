@@ -82,6 +82,82 @@ fn layout_block_children(
             continue;
         }
 
+        // Replaced elements: <img> and <svg> are laid out as fixed-size
+        // blocks without recursing into their children.
+        let is_replaced =
+            matches!(&node.kind, NodeKind::Element { tag, .. } if tag == "img" || tag == "svg");
+        if is_replaced {
+            let intrinsic_w = match styles.size.width {
+                Dimension::Px(w) => w,
+                _ => 300.0,
+            };
+            let intrinsic_h = match styles.size.height {
+                Dimension::Px(h) => h,
+                _ => 150.0,
+            };
+
+            let margin = &styles.box_model.margin;
+            let padding = &styles.box_model.padding;
+            let border = &styles.box_model.border_width;
+
+            // Scale to fit available width if necessary.
+            let max_content_w = (available_width
+                - margin.horizontal()
+                - padding.horizontal()
+                - border.horizontal())
+            .max(0.0);
+            let display_w = intrinsic_w.min(max_content_w);
+            let scale = if intrinsic_w > 0.0 {
+                display_w / intrinsic_w
+            } else {
+                1.0
+            };
+            let display_h = intrinsic_h * scale;
+
+            // Collapse this box's margin-top with the previous sibling's margin-bottom.
+            let collapsed_margin_top = prev_margin_bottom.max(margin.top);
+
+            let border_y = cursor_y + collapsed_margin_top;
+            let margin_rect_y = border_y - margin.top;
+
+            let content_box_x = content_x + margin.left + border.left + padding.left;
+            let padding_y = border_y + border.top;
+            let content_y = padding_y + padding.top;
+
+            let content_rect = Rect::new(content_box_x, content_y, display_w, display_h);
+            let padding_rect = Rect::new(
+                content_rect.x - padding.left,
+                padding_y,
+                display_w + padding.horizontal(),
+                display_h + padding.vertical(),
+            );
+            let border_rect = Rect::new(
+                padding_rect.x - border.left,
+                border_y,
+                padding_rect.width + border.horizontal(),
+                padding_rect.height + border.vertical(),
+            );
+            let margin_rect = Rect::new(
+                border_rect.x - margin.left,
+                margin_rect_y,
+                border_rect.width + margin.horizontal(),
+                border_rect.height + margin.vertical(),
+            );
+
+            let box_id = tree.add_box(LayoutBox {
+                node_id: child_node_id,
+                content_rect,
+                padding_rect,
+                border_rect,
+                margin_rect,
+                children: vec![],
+            });
+            child_ids.push(box_id);
+            cursor_y = border_rect.y + border_rect.height;
+            prev_margin_bottom = margin.bottom;
+            continue;
+        }
+
         let is_table_row = matches!(&node.kind, NodeKind::Element { tag, .. } if tag == "tr");
         if is_table_row {
             let collapsed_margin_top = prev_margin_bottom.max(0.0_f32);

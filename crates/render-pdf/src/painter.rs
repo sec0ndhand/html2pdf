@@ -4,10 +4,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use krilla::color::rgb;
-use krilla::geom::{PathBuilder, Point, Rect as KRect};
+use krilla::geom::{PathBuilder, Point, Rect as KRect, Size as KSize, Transform as KTransform};
+use krilla::image::Image as KrillaImage;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
-use krilla::paint::Fill;
+use krilla::paint::{Fill, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use krilla::Document as KrillaDocument;
@@ -20,6 +21,7 @@ use pdf2html_layout::tree::{LayoutBox, LayoutBoxId, LayoutTree};
 use pdf2html_text::{FontContext, FontId};
 
 use crate::error::RenderError;
+use crate::images::{ImageFormat, ImageStore};
 
 /// CSS pixels are defined as 96 per inch; PDF points are 72 per inch.
 const PX_TO_PT: f32 = 0.75;
@@ -30,7 +32,11 @@ const A4_HEIGHT_PT: f32 = 841.89;
 
 /// Lay out `doc` and paint the resulting layout tree across as many A4 pages
 /// as needed, returning PDF bytes.
-pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, RenderError> {
+pub fn render_to_pdf(
+    doc: &Document,
+    fonts: &FontContext,
+    images: &ImageStore,
+) -> Result<Vec<u8>, RenderError> {
     let pm = doc.page_margins;
     let full_width_px = A4_WIDTH_PT / PX_TO_PT;
     let full_height_px = A4_HEIGHT_PT / PX_TO_PT;
@@ -62,6 +68,7 @@ pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, Ren
                 layout.root,
                 fonts,
                 &mut font_cache,
+                images,
                 y_offset_px,
                 clip_bottom,
                 pm.left,
@@ -91,6 +98,7 @@ pub fn render_to_pdf(doc: &Document, fonts: &FontContext) -> Result<Vec<u8>, Ren
                             thead_id,
                             fonts,
                             &mut font_cache,
+                            images,
                             thead_paint_offset,
                             full_height_px,
                             pm.left,
@@ -228,6 +236,7 @@ fn paint_box(
     box_id: LayoutBoxId,
     fonts: &FontContext,
     font_cache: &mut HashMap<FontId, Font>,
+    images: &ImageStore,
     y_offset_px: f32,
     clip_bottom_px: f32,
     x_offset_px: f32,
@@ -270,6 +279,29 @@ fn paint_box(
         }
     }
 
+    // Draw images and SVGs for replaced elements.
+    if let NodeKind::Element {
+        tag, attributes, ..
+    } = &doc.node(lb.node_id).kind
+    {
+        let image_key = match tag.as_str() {
+            "img" => attributes.get("src").cloned(),
+            "svg" => Some(format!("__svg_{}", lb.node_id.0)),
+            _ => None,
+        };
+
+        if let Some(key) = image_key {
+            if let Some(loaded) = images.get(&key) {
+                let x_pt = (lb.content_rect.x + x_offset_px) * PX_TO_PT;
+                let y_pt = (lb.content_rect.y - y_offset_px) * PX_TO_PT;
+                let w_pt = lb.content_rect.width * PX_TO_PT;
+                let h_pt = lb.content_rect.height * PX_TO_PT;
+
+                draw_loaded_image(surface, loaded, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+    }
+
     for &child_id in &lb.children {
         paint_box(
             surface,
@@ -278,6 +310,7 @@ fn paint_box(
             child_id,
             fonts,
             font_cache,
+            images,
             y_offset_px,
             clip_bottom_px,
             x_offset_px,
@@ -297,58 +330,256 @@ fn paint_background_and_border(
     x_offset_px: f32,
 ) {
     let background = styles.color.background_color;
+    let (tl, tr, br, bl) =
+        resolve_border_radii(styles, lb.border_rect.width, lb.border_rect.height);
+    let has_radius = tl > 0.0 || tr > 0.0 || br > 0.0 || bl > 0.0;
+
     if background.a > 0.0 {
-        if let Some(rect) = px_rect_to_pt(
-            lb.border_rect.x + x_offset_px,
-            lb.border_rect.y - y_offset_px,
-            lb.border_rect.width,
-            lb.border_rect.height,
-        ) {
-            fill_rect(surface, rect, background);
+        let bx = (lb.border_rect.x + x_offset_px) * PX_TO_PT;
+        let by = (lb.border_rect.y - y_offset_px) * PX_TO_PT;
+        let bw = lb.border_rect.width * PX_TO_PT;
+        let bh = lb.border_rect.height * PX_TO_PT;
+
+        let path = if has_radius {
+            if lb.border_rect.width <= 0.0 || lb.border_rect.height <= 0.0 {
+                None
+            } else {
+                rounded_rect_path(
+                    bx,
+                    by,
+                    bw,
+                    bh,
+                    tl * PX_TO_PT,
+                    tr * PX_TO_PT,
+                    br * PX_TO_PT,
+                    bl * PX_TO_PT,
+                )
+            }
+        } else {
+            px_rect_to_pt(
+                lb.border_rect.x + x_offset_px,
+                lb.border_rect.y - y_offset_px,
+                lb.border_rect.width,
+                lb.border_rect.height,
+            )
+            .and_then(|rect| {
+                let mut builder = PathBuilder::new();
+                builder.push_rect(rect);
+                builder.finish()
+            })
+        };
+
+        if let Some(path) = path {
+            surface.set_fill(Some(Fill {
+                paint: rgb::Color::new(background.r, background.g, background.b).into(),
+                opacity: NormalizedF32::new(background.a.clamp(0.0, 1.0))
+                    .unwrap_or(NormalizedF32::ONE),
+                rule: Default::default(),
+            }));
+            surface.draw_path(&path);
         }
     }
 
     let border = &styles.border;
     let bw = styles.box_model.border_width;
-    let padding_rect = lb.padding_rect;
-    let border_rect = lb.border_rect;
 
-    paint_border_side(
-        surface,
-        border.top_style,
-        border.top_color,
-        border_rect.x + x_offset_px,
-        border_rect.y - y_offset_px,
-        border_rect.width,
-        bw.top,
-    );
-    paint_border_side(
-        surface,
-        border.bottom_style,
-        border.bottom_color,
-        border_rect.x + x_offset_px,
-        border_rect.y + border_rect.height - bw.bottom - y_offset_px,
-        border_rect.width,
-        bw.bottom,
-    );
-    paint_border_side(
-        surface,
-        border.left_style,
-        border.left_color,
-        border_rect.x + x_offset_px,
-        padding_rect.y - y_offset_px,
-        bw.left,
-        padding_rect.height,
-    );
-    paint_border_side(
-        surface,
-        border.right_style,
-        border.right_color,
-        padding_rect.x + padding_rect.width + x_offset_px,
-        padding_rect.y - y_offset_px,
-        bw.right,
-        padding_rect.height,
-    );
+    if has_radius {
+        // Stroke the rounded rect path for borders instead of drawing
+        // 4 separate rectangular sides.
+        let has_border = (border.top_style != BorderStyle::None && bw.top > 0.0)
+            || (border.right_style != BorderStyle::None && bw.right > 0.0)
+            || (border.bottom_style != BorderStyle::None && bw.bottom > 0.0)
+            || (border.left_style != BorderStyle::None && bw.left > 0.0);
+
+        if has_border {
+            let stroke_width = bw.top.max(bw.right).max(bw.bottom).max(bw.left);
+            let color = if border.top_style != BorderStyle::None {
+                border.top_color
+            } else if border.right_style != BorderStyle::None {
+                border.right_color
+            } else if border.bottom_style != BorderStyle::None {
+                border.bottom_color
+            } else {
+                border.left_color
+            };
+
+            // Inset the stroke path by half the stroke width so the
+            // stroke aligns with the outer edge of the border box.
+            let inset = stroke_width / 2.0;
+            let sx = (lb.border_rect.x + x_offset_px + inset) * PX_TO_PT;
+            let sy = (lb.border_rect.y - y_offset_px + inset) * PX_TO_PT;
+            let sw = (lb.border_rect.width - stroke_width).max(0.0) * PX_TO_PT;
+            let sh = (lb.border_rect.height - stroke_width).max(0.0) * PX_TO_PT;
+
+            let inset_tl = (tl - inset).max(0.0) * PX_TO_PT;
+            let inset_tr = (tr - inset).max(0.0) * PX_TO_PT;
+            let inset_br = (br - inset).max(0.0) * PX_TO_PT;
+            let inset_bl = (bl - inset).max(0.0) * PX_TO_PT;
+
+            if let Some(path) =
+                rounded_rect_path(sx, sy, sw, sh, inset_tl, inset_tr, inset_br, inset_bl)
+            {
+                surface.set_fill(None);
+                surface.set_stroke(Some(Stroke {
+                    paint: rgb::Color::new(color.r, color.g, color.b).into(),
+                    width: stroke_width * PX_TO_PT,
+                    opacity: NormalizedF32::new(color.a.clamp(0.0, 1.0))
+                        .unwrap_or(NormalizedF32::ONE),
+                    ..Default::default()
+                }));
+                surface.draw_path(&path);
+                surface.set_stroke(None);
+            }
+        }
+    } else {
+        let padding_rect = lb.padding_rect;
+        let border_rect = lb.border_rect;
+
+        paint_border_side(
+            surface,
+            border.top_style,
+            border.top_color,
+            border_rect.x + x_offset_px,
+            border_rect.y - y_offset_px,
+            border_rect.width,
+            bw.top,
+        );
+        paint_border_side(
+            surface,
+            border.bottom_style,
+            border.bottom_color,
+            border_rect.x + x_offset_px,
+            border_rect.y + border_rect.height - bw.bottom - y_offset_px,
+            border_rect.width,
+            bw.bottom,
+        );
+        paint_border_side(
+            surface,
+            border.left_style,
+            border.left_color,
+            border_rect.x + x_offset_px,
+            padding_rect.y - y_offset_px,
+            bw.left,
+            padding_rect.height,
+        );
+        paint_border_side(
+            surface,
+            border.right_style,
+            border.right_color,
+            padding_rect.x + padding_rect.width + x_offset_px,
+            padding_rect.y - y_offset_px,
+            bw.right,
+            padding_rect.height,
+        );
+    }
+}
+
+/// Resolve the four `border-radius` corners (top-left, top-right,
+/// bottom-right, bottom-left) to PDF-space px values, clamped so that
+/// opposite radii never overlap (mirroring the CSS spec's clamping rule via a
+/// simple per-corner cap at half of the box's shorter side).
+fn resolve_border_radii(
+    styles: &ComputedStyles,
+    box_width: f32,
+    box_height: f32,
+) -> (f32, f32, f32, f32) {
+    let basis = box_width.min(box_height);
+    let max_r = basis / 2.0;
+
+    let tl = styles
+        .border_radius
+        .top_left
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+    let tr = styles
+        .border_radius
+        .top_right
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+    let br = styles
+        .border_radius
+        .bottom_right
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+    let bl = styles
+        .border_radius
+        .bottom_left
+        .resolve(basis)
+        .unwrap_or(0.0)
+        .clamp(0.0, max_r.max(0.0));
+
+    (tl, tr, br, bl)
+}
+
+/// Build a rounded-rectangle path (in PDF points) with independently
+/// specified corner radii, approximating each quarter-circle arc with a
+/// single cubic Bézier curve (the standard `k ≈ 0.5523` constant).
+#[allow(clippy::too_many_arguments)]
+fn rounded_rect_path(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    tl: f32,
+    tr: f32,
+    br: f32,
+    bl: f32,
+) -> Option<krilla::geom::Path> {
+    const K: f32 = 0.552_284_8;
+
+    let mut pb = PathBuilder::new();
+    pb.move_to(x + tl, y);
+
+    // Top edge → top-right corner.
+    pb.line_to(x + w - tr, y);
+    if tr > 0.0 {
+        pb.cubic_to(
+            x + w - tr * (1.0 - K),
+            y,
+            x + w,
+            y + tr * (1.0 - K),
+            x + w,
+            y + tr,
+        );
+    }
+
+    // Right edge → bottom-right corner.
+    pb.line_to(x + w, y + h - br);
+    if br > 0.0 {
+        pb.cubic_to(
+            x + w,
+            y + h - br * (1.0 - K),
+            x + w - br * (1.0 - K),
+            y + h,
+            x + w - br,
+            y + h,
+        );
+    }
+
+    // Bottom edge → bottom-left corner.
+    pb.line_to(x + bl, y + h);
+    if bl > 0.0 {
+        pb.cubic_to(
+            x + bl * (1.0 - K),
+            y + h,
+            x,
+            y + h - bl * (1.0 - K),
+            x,
+            y + h - bl,
+        );
+    }
+
+    // Left edge → top-left corner.
+    pb.line_to(x, y + tl);
+    if tl > 0.0 {
+        pb.cubic_to(x, y + tl * (1.0 - K), x + tl * (1.0 - K), y, x + tl, y);
+    }
+
+    pb.close();
+    pb.finish()
 }
 
 /// Paint a single border edge as a filled rectangle, unless its style is
@@ -436,6 +667,117 @@ fn get_or_load_font(
     Ok(font)
 }
 
+/// Draw a loaded image (raster or SVG) at the given position and size in PDF
+/// points. SVGs are rasterized via resvg first.
+fn draw_loaded_image(
+    surface: &mut Surface<'_>,
+    loaded: &crate::images::LoadedImage,
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) {
+    match loaded.format {
+        ImageFormat::Svg => {
+            draw_svg_image(surface, &loaded.data, x_pt, y_pt, w_pt, h_pt);
+        }
+        ImageFormat::Png => {
+            if let Ok(image) = KrillaImage::from_png(loaded.data.clone().into(), false) {
+                draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+        ImageFormat::Jpeg => {
+            if let Ok(image) = KrillaImage::from_jpeg(loaded.data.clone().into(), false) {
+                draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+        ImageFormat::WebP => {
+            if let Ok(image) = KrillaImage::from_webp(loaded.data.clone().into(), false) {
+                draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+            }
+        }
+    }
+}
+
+/// Draw a krilla `Image` on the surface at the given position and size (in
+/// PDF points). A push_transform positions the image, then draw_image renders
+/// it.
+fn draw_krilla_image(
+    surface: &mut Surface<'_>,
+    image: KrillaImage,
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) {
+    if let Some(size) = KSize::from_wh(w_pt, h_pt) {
+        let transform = KTransform::from_translate(x_pt, y_pt);
+        surface.push_transform(&transform);
+        surface.draw_image(image, size);
+        surface.pop();
+    }
+}
+
+/// Rasterize an SVG string via resvg/tiny-skia and draw it as a PNG image.
+fn draw_svg_image(
+    surface: &mut Surface<'_>,
+    svg_data: &[u8],
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) {
+    let svg_str = match std::str::from_utf8(svg_data) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+
+    let opt = resvg::usvg::Options::default();
+    let tree = match resvg::usvg::Tree::from_str(svg_str, &opt) {
+        Ok(t) => t,
+        Err(_) => return,
+    };
+
+    let svg_size = tree.size();
+    let pixel_w = svg_size.width().ceil() as u32;
+    let pixel_h = svg_size.height().ceil() as u32;
+    if pixel_w == 0 || pixel_h == 0 {
+        return;
+    }
+
+    let mut pixmap = match tiny_skia::Pixmap::new(pixel_w, pixel_h) {
+        Some(p) => p,
+        None => return,
+    };
+
+    resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
+
+    let rgba_data = pixmap.data().to_vec();
+    // Premultiplied alpha from tiny-skia needs to be un-premultiplied for
+    // krilla's from_rgba8 which expects straight alpha.
+    let unpremultiplied = unpremultiply_rgba(&rgba_data);
+    let image = KrillaImage::from_rgba8(unpremultiplied, pixel_w, pixel_h);
+    draw_krilla_image(surface, image, x_pt, y_pt, w_pt, h_pt);
+}
+
+/// Convert premultiplied-alpha RGBA pixels to straight-alpha RGBA.
+fn unpremultiply_rgba(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    for chunk in data.chunks_exact(4) {
+        let (r, g, b, a) = (chunk[0], chunk[1], chunk[2], chunk[3]);
+        if a == 0 {
+            out.extend_from_slice(&[0, 0, 0, 0]);
+        } else {
+            let af = a as f32 / 255.0;
+            out.push((r as f32 / af).round().min(255.0) as u8);
+            out.push((g as f32 / af).round().min(255.0) as u8);
+            out.push((b as f32 / af).round().min(255.0) as u8);
+            out.push(a);
+        }
+    }
+    out
+}
+
 /// Fill an already-converted (PDF pt) rectangle with a solid color.
 fn fill_rect(surface: &mut Surface<'_>, rect: KRect, color: Color) {
     let mut builder = PathBuilder::new();
@@ -513,7 +855,8 @@ mod tests {
     #[test]
     fn renders_valid_pdf() {
         let (doc, fonts) = setup();
-        let bytes = render_to_pdf(&doc, &fonts).expect("rendering should succeed");
+        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new())
+            .expect("rendering should succeed");
 
         assert!(
             bytes.len() > 100,
@@ -528,7 +871,8 @@ mod tests {
     #[test]
     fn renders_nonempty_with_text() {
         let (doc, fonts) = setup();
-        let bytes = render_to_pdf(&doc, &fonts).expect("rendering should succeed");
+        let bytes = render_to_pdf(&doc, &fonts, &crate::images::ImageStore::new())
+            .expect("rendering should succeed");
 
         assert!(
             bytes.len() > 1000,

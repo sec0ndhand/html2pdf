@@ -10,6 +10,7 @@ fn end_to_end_simple_html_to_pdf() {
     let font_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let options = pdf2html::ConvertOptions {
         font_dirs: vec![font_dir],
+        ..Default::default()
     };
 
     let pdf_bytes = pdf2html::convert_html_to_pdf(&html, options).unwrap();
@@ -35,6 +36,7 @@ fn end_to_end_inline_html() {
     let font_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let options = pdf2html::ConvertOptions {
         font_dirs: vec![font_dir],
+        ..Default::default()
     };
 
     let result = pdf2html::convert_html_to_pdf(html, options);
@@ -52,6 +54,7 @@ fn end_to_end_report_with_table() {
     let font_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let options = pdf2html::ConvertOptions {
         font_dirs: vec![font_dir],
+        ..Default::default()
     };
 
     let pdf_bytes = pdf2html::convert_html_to_pdf(&html, options).unwrap();

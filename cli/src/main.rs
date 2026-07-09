@@ -32,7 +32,10 @@ fn main() -> anyhow::Result<()> {
             font_dirs,
         } => {
             let html = std::fs::read_to_string(&input)?;
-            let options = pdf2html::ConvertOptions { font_dirs };
+            let options = pdf2html::ConvertOptions {
+                font_dirs,
+                ..Default::default()
+            };
             let pdf_bytes = pdf2html::convert_html_to_pdf(&html, options)?;
             std::fs::write(&output, &pdf_bytes)?;
             eprintln!("Written {} bytes to {}", pdf_bytes.len(), output.display());

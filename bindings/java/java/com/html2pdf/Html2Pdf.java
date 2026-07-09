@@ -16,8 +16,15 @@ public class Html2Pdf {
 
     public static byte[] convert(String html, ConvertOptions options) throws Html2PdfException {
         ensureLoaded();
-        return nativeConvert(html, options.getFontDirs().toArray(new String[0]));
+        return nativeConvert(html, options.getFontDirs().toArray(new String[0]), options.getBasePath());
     }
 
-    private static native byte[] nativeConvert(String html, String[] fontDirs) throws Html2PdfException;
+    public static byte[] mergePdfs(byte[][] documents) throws Html2PdfException {
+        ensureLoaded();
+        return nativeMergePdfs(documents);
+    }
+
+    private static native byte[] nativeConvert(String html, String[] fontDirs, String basePath) throws Html2PdfException;
+
+    private static native byte[] nativeMergePdfs(byte[][] documents) throws Html2PdfException;
 }

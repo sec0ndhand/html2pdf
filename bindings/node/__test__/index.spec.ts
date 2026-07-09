@@ -1,4 +1,4 @@
-import { convert, convertSync } from '../index.js';
+import { convert, convertSync, mergePdfs } from '../index.js';
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
 
@@ -26,6 +26,13 @@ describe('html2pdf', () => {
       });
       assert.strictEqual(pdf.subarray(0, 5).toString(), '%PDF-');
     });
+
+    it('accepts base path option', () => {
+      const pdf = convertSync('<html><body>test</body></html>', {
+        basePath: '.',
+      });
+      assert.strictEqual(pdf.subarray(0, 5).toString(), '%PDF-');
+    });
   });
 
   describe('convert (async)', () => {
@@ -40,6 +47,20 @@ describe('html2pdf', () => {
         fontDirs: [],
       });
       assert.ok(pdf.length > 100);
+    });
+  });
+
+  describe('mergePdfs', () => {
+    it('merges two PDFs into one', async () => {
+      const pdfA = await convert('<html><body><p>Doc A</p></body></html>');
+      const pdfB = await convert('<html><body><p>Doc B</p></body></html>');
+      const merged = mergePdfs([pdfA, pdfB]);
+      assert.ok(Buffer.isBuffer(merged));
+      assert.strictEqual(merged.subarray(0, 5).toString(), '%PDF-');
+    });
+
+    it('throws when given no documents', () => {
+      assert.throws(() => mergePdfs([]));
     });
   });
 });

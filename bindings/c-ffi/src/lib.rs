@@ -43,6 +43,23 @@ pub unsafe extern "C" fn html2pdf_options_add_font_dir(
 
 /// # Safety
 /// `opts` must be a valid pointer from `html2pdf_options_new` (or null).
+/// `path` must be a null-terminated C string (or null).
+#[no_mangle]
+pub unsafe extern "C" fn html2pdf_options_set_base_path(
+    opts: *mut Html2PdfOptions,
+    path: *const c_char,
+) {
+    let _ = catch_unwind(|| {
+        if opts.is_null() || path.is_null() {
+            return;
+        }
+        let path_str = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+        unsafe { &mut *opts }.inner.base_path = Some(std::path::PathBuf::from(path_str.as_ref()));
+    });
+}
+
+/// # Safety
+/// `opts` must be a valid pointer from `html2pdf_options_new` (or null).
 /// After this call, the pointer is invalid and must not be reused.
 #[no_mangle]
 pub unsafe extern "C" fn html2pdf_options_free(opts: *mut Html2PdfOptions) {
@@ -143,4 +160,79 @@ pub unsafe extern "C" fn html2pdf_err_free(err: *mut c_char) {
             unsafe { drop(CString::from_raw(err)) };
         }
     });
+}
+
+/// # Safety
+/// `pdfs` must point to `count` valid pointers, each pointing to `count`
+/// corresponding byte lengths in `lens`. `out_buf`, `out_len`, and `out_err`
+/// must be valid, non-null, writable pointers. Caller frees a successful
+/// result with `html2pdf_buf_free` and a non-null error with `html2pdf_err_free`.
+#[no_mangle]
+pub unsafe extern "C" fn html2pdf_merge(
+    pdfs: *const *const u8,
+    lens: *const usize,
+    count: usize,
+    out_buf: *mut *mut u8,
+    out_len: *mut usize,
+    out_err: *mut *mut c_char,
+) -> i32 {
+    let result = catch_unwind(|| {
+        if pdfs.is_null()
+            || lens.is_null()
+            || out_buf.is_null()
+            || out_len.is_null()
+            || out_err.is_null()
+        {
+            return -1;
+        }
+        let mut docs = Vec::new();
+        for i in 0..count {
+            let ptr = unsafe { *pdfs.add(i) };
+            let len = unsafe { *lens.add(i) };
+            if ptr.is_null() {
+                return 1;
+            }
+            let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
+            docs.push(slice.to_vec());
+        }
+        match pdf2html::merge_pdfs(docs) {
+            Ok(merged) => {
+                let boxed = merged.into_boxed_slice();
+                let len = boxed.len();
+                let buf = Box::into_raw(boxed) as *mut u8;
+                unsafe {
+                    *out_buf = buf;
+                    *out_len = len;
+                    *out_err = ptr::null_mut();
+                }
+                0
+            }
+            Err(e) => {
+                let msg = CString::new(e.to_string()).unwrap_or_default();
+                unsafe {
+                    *out_buf = ptr::null_mut();
+                    *out_len = 0;
+                    *out_err = msg.into_raw();
+                }
+                1
+            }
+        }
+    });
+    match result {
+        Ok(code) => code,
+        Err(_) => {
+            unsafe {
+                if !out_buf.is_null() {
+                    *out_buf = ptr::null_mut();
+                }
+                if !out_len.is_null() {
+                    *out_len = 0;
+                }
+                if !out_err.is_null() {
+                    *out_err = ptr::null_mut();
+                }
+            }
+            -1
+        }
+    }
 }

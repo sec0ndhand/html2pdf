@@ -26,4 +26,20 @@ class Html2PdfTest {
         byte[] pdf = Html2Pdf.convert("<html><body>test</body></html>", opts);
         assertEquals("%PDF-", new String(pdf, 0, 5));
     }
+
+    @Test
+    void convertWithBasePath() throws Html2PdfException {
+        ConvertOptions opts = new ConvertOptions().setBasePath(".");
+        byte[] pdf = Html2Pdf.convert("<html><body>test</body></html>", opts);
+        assertEquals("%PDF-", new String(pdf, 0, 5));
+    }
+
+    @Test
+    void mergePdfs() throws Html2PdfException {
+        byte[] pdfA = Html2Pdf.convert("<html><body><p>Doc A</p></body></html>");
+        byte[] pdfB = Html2Pdf.convert("<html><body><p>Doc B</p></body></html>");
+        byte[] merged = Html2Pdf.mergePdfs(new byte[][] { pdfA, pdfB });
+        assertNotNull(merged);
+        assertEquals("%PDF-", new String(merged, 0, 5));
+    }
 }
